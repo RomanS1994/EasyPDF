@@ -11,6 +11,7 @@ import { syncSubscriptionPlanLimits } from './db/subscription-limits-store.js';
 import { bindRequestContext, handleCors } from './lib/http.js';
 import { sendHttpError } from './lib/errors.js';
 import { routeRequest } from './routes/index.js';
+import { isPrimeTransferImport, handlePrimeTransferImport } from './routes/prime-transfer-import.js';
 
 const serverDir = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.join(serverDir, '.env') });
@@ -30,6 +31,8 @@ const server = http.createServer(async (request, response) => {
   try {
     bindRequestContext(response, request);
     if (handleCors(request, response)) return;
+    // Dedicated server-to-server credential; the public browser API key cannot import orders.
+    if (isPrimeTransferImport(request)) return await handlePrimeTransferImport(request, response);
     if (!requireApiKey(request, response)) return;
 
     await routeRequest(request, response);

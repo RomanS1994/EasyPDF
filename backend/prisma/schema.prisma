@@ -289,3 +289,12 @@ model FlightStatusCache {
   @@index([lockUntil])
   @@map("flight_status_cache")
 }
+
+model PrimeTransferImport {
+  id          String   @id
+  ownerUserId String
+  orderIds    Json
+  createdAt   DateTime @default(now())
+
+  @@map("prime_transfer_imports")
+}
