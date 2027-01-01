@@ -318,6 +318,19 @@ export function sanitizeOrderRecord(order, options = {}) {
 }
 
 export function sanitizeOrderListRecord(order, options = {}) {
+  const seatsSource = order.contractData?.trip?.childSeats ?? order.contractData?.childSeats ?? order.trip?.childSeats;
+  const seatCount = value => {
+    const number = Number(value);
+    return Number.isSafeInteger(number) && number > 0 ? number : 0;
+  };
+  const childSeats = seatsSource && typeof seatsSource === 'object' && !Array.isArray(seatsSource)
+    ? {
+        ...(typeof seatsSource.enabled === 'boolean' ? { enabled: seatsSource.enabled } : {}),
+        infant: seatCount(seatsSource.infant),
+        child: seatCount(seatsSource.child),
+        booster: seatCount(seatsSource.booster),
+      }
+    : null;
   const flightNumber = order.flightNumber || order.contractData?.flightNumber || '';
   const passengers = order.contractData?.passengers || order.passengers || '';
   const luggageUnits =
@@ -350,6 +363,7 @@ export function sanitizeOrderListRecord(order, options = {}) {
       to: pickTextValue(order.trip?.to),
       time: pickTextValue(order.trip?.time),
       luggageUnits: pickTextValue(luggageUnits),
+      ...(childSeats ? { childSeats } : {}),
       paymentMethod,
       distance: pickTextValue(distance),
     },

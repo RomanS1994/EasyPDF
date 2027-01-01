@@ -11,6 +11,7 @@ import {
 } from '../../historyUtils.js';
 import { getDateKey, parseDateValue } from '../../../shared/dateUtils.js';
 import { HistoryRouteModal } from '../HistoryRouteModal/HistoryRouteModal.jsx';
+import { OrderChildSeats } from '../../../../features/orders/components/OrderChildSeats/OrderChildSeats.jsx';
 import './HistoryOrderCard.css';
 
 function RouteOpenIcon() {
@@ -785,6 +786,7 @@ function HistoryOrderCard({ order, onOpen, referenceDate }) {
               <span className="orderItemRouteStatValue">{luggageCount || 0}</span>
             </span>
           </div>
+          <OrderChildSeats order={order} compact />
         </div>
         <div className="orderItemMetaRow">
           <span className="orderItemMetaIcon" aria-hidden="true">

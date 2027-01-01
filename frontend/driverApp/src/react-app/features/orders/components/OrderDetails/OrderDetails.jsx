@@ -36,6 +36,7 @@ import {
 } from "../../ordersApi.js";
 import { formatDateTime, getOrderTripTime } from "../../../../pages/HistoryPage/historyUtils.js";
 import { resolveErrorMessage } from "@shared/app/utils/errorMessages.js";
+import { OrderChildSeats } from "../OrderChildSeats/OrderChildSeats.jsx";
 import "./OrderDetails.css";
 
 function getLocation(value) {
@@ -1096,6 +1097,7 @@ export function OrderDetails({ orderId, onClose }) {
                   </div>
                 ) : null}
               </div>
+              <OrderChildSeats order={order} />
             </section>
 
             {flightStatus ? (
