@@ -53,6 +53,11 @@ export async function enqueuePrimePush(tx, ownerId, bookingId, publishedAt=null)
   if(devices.length) await tx.pushDelivery.createMany({data:devices.map(({id,session})=>({id:randomUUID(),bookingId,deviceId:id,...(publishedAt?{marketplaceOnly:true,nextAttempt:new Date(publishedAt.getTime()+(session.userId===ownerId?0:PRIME_PRIORITY_MS))}:{})})),skipDuplicates:true});
   return devices.length;
 }
+export async function enqueueManagerOfferPush(tx,ownerId,bookingId,offer,now=new Date()){
+  const scope=offer.targetUserId?{userId:offer.targetUserId}:{OR:[{userId:ownerId},{user:{role:{in:['user','manager']}}}]};
+  const devices=await tx.pushDevice.findMany({where:{orderNotifications:true,session:{...scope,expiresAt:{gt:now},user:{deletedAt:null}}},select:{id:true,session:{select:{userId:true}}}});
+  if(devices.length)await tx.pushDelivery.createMany({data:devices.map(({id,session})=>({id:randomUUID(),bookingId:bookingId+':offer:'+offer.id,deviceId:id,marketplaceOnly:true,nextAttempt:new Date(now.getTime()+(offer.targetUserId||session.userId===ownerId?0:PRIME_PRIORITY_MS))})),skipDuplicates:true});
+}
 export function pushPayload(language,bookingId,test=false,silent=false) {
   const body=test?{uk:'Сповіщення працюють.',en:'Notifications are working.',cs:'Oznámení fungují.'}:{uk:'Нове замовлення Prime-Transfer у «Доступних».',en:'New Prime-Transfer booking is available.',cs:'Nová objednávka Prime-Transfer je dostupná.'};
   return JSON.stringify({title:'DocTra',body:body[language]||body.uk,tag:test?'doctra-test-'+randomUUID():'prime-'+bookingId,url:test?'/settings/notifications':'/available-orders',...(silent?{silent:true}:{})});

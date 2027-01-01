@@ -2,6 +2,8 @@ import {sendJson,readJsonBody} from '../lib/http.js';
 import {authorizedImport,normalizePrimeBooking,importPrimeBooking} from '../services/prime-transfer-import.js';
 import {prisma} from '../db/prisma.js';
 import {enqueuePrimePush,runPushQueue} from '../services/push.js';
+import {fetchManagerOrder,enqueueManagerSync} from '../services/prime-manager.js';
+import {runPrimeManagerSync} from '../services/prime-manager-sync.js';
 import {publishPrimeMarketplace,PRIME_PRIORITY_MS} from '../services/prime-marketplace.js';
 
 export function isPrimeTransferImport(request) {
@@ -27,11 +29,13 @@ export async function handlePrimeTransferImport(request,response) {
         const publishedAt=new Date();
         await publishPrimeMarketplace(tx,owner.id,imported.orderIds,publishedAt);
         await enqueuePrimePush(tx,owner.id,booking.id,publishedAt);
+        for(const id of imported.orderIds){const order=await fetchManagerOrder(tx,id,owner.id);if(order)await enqueueManagerSync(tx,order,owner.id);}
       }
       return imported;
     });
     sendJson(response,result.duplicate?200:201,result);
     void runPushQueue(prisma);
+    void runPrimeManagerSync(prisma);
     if(!result.duplicate) setTimeout(()=>void runPushQueue(prisma),PRIME_PRIORITY_MS).unref();
     return;
   } catch {

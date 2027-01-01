@@ -1,3 +1,4 @@
+import { primeManagerCopy } from "../../features/primeManager/copy.js";
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useSelector } from 'react-redux';
@@ -259,7 +260,7 @@ function DispatchAction({ children, disabled = false, icon, onClick, to, tone = 
 }
 
 function useDispatchOrder(orderId) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const { data, isError, isLoading } = useGetOrderQuery(orderId, {
     skip: !orderId,
   });
@@ -270,6 +271,7 @@ function useDispatchOrder(orderId) {
     isLoading,
     order,
     t,
+    primeCopy: primeManagerCopy(language),
   };
 }
 
@@ -278,13 +280,14 @@ export function OrderDispatchPage() {
   const navigate = useNavigate();
   const currentUser = useSelector(selectUser);
   const canUseTeams = hasPlatinumTeamAccess(currentUser);
-  const { isError, isLoading, order, t } = useDispatchOrder(orderId);
+  const { isError, isLoading, order, t, primeCopy } = useDispatchOrder(orderId);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [createOrderOffer, { isLoading: isSending }] = useCreateOrderOfferMutation();
   const [deleteOrder, { isLoading: isDeleting }] = useDeleteOrderMutation();
 
   async function sendToAllDrivers() {
+    if (order.source === 'prime-transfer') return;
     setMessage('');
     setError('');
 
@@ -302,6 +305,7 @@ export function OrderDispatchPage() {
   }
 
   async function deletePermanently() {
+    if (order.source === 'prime-transfer') return;
     setMessage('');
     setError('');
 
@@ -317,6 +321,11 @@ export function OrderDispatchPage() {
     }
   }
 
+  if (!isLoading && !isError && order.source === 'prime-transfer') {
+    return <OrderDispatchShell backTo="/history" title={t('orderDispatch.title')} subtitle={primeCopy.readOnly}>
+      <p className="orderDispatchState" role="status">{order.metadata?.primeManagement?.status === 'canceled' ? primeCopy.canceledNotice : primeCopy.readOnly}</p>
+    </OrderDispatchShell>;
+  }
   return (
     <OrderDispatchShell
       backTo="/history"
@@ -376,15 +385,16 @@ export function OrderDispatchPage() {
 
 export function OrderDispatchTeamPage() {
   const { orderId } = useParams();
-  const { isError, isLoading, order, t } = useDispatchOrder(orderId);
+  const { isError, isLoading, order, t, primeCopy } = useDispatchOrder(orderId);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [selectedTeamId, setSelectedTeamId] = useState('');
   const [createOrderOffer, { isLoading: isSending }] = useCreateOrderOfferMutation();
-  const { data: teamData, isFetching: isTeamsLoading, isError: isTeamsError } = useGetTeamQuery();
+  const { data: teamData, isFetching: isTeamsLoading, isError: isTeamsError } = useGetTeamQuery(undefined,{skip:isLoading||isError||order.source==='prime-transfer'});
   const teams = teamData?.teams || [];
 
   async function sendToTeam(team) {
+    if (order.source === 'prime-transfer') return;
     setSelectedTeamId(team.id);
     setMessage('');
     setError('');
@@ -403,6 +413,11 @@ export function OrderDispatchTeamPage() {
     }
   }
 
+  if (!isLoading && !isError && order.source === 'prime-transfer') {
+    return <OrderDispatchShell backTo="/history" title={t('orderDispatch.title')} subtitle={primeCopy.readOnly}>
+      <p className="orderDispatchState" role="status">{order.metadata?.primeManagement?.status === 'canceled' ? primeCopy.canceledNotice : primeCopy.readOnly}</p>
+    </OrderDispatchShell>;
+  }
   return (
     <OrderDispatchShell
       backTo={`/orders/${orderId}/dispatch`}
@@ -465,7 +480,7 @@ export function OrderDispatchTeamPage() {
 
 export function OrderDispatchDriverPage() {
   const { orderId } = useParams();
-  const { isError, isLoading, order, t } = useDispatchOrder(orderId);
+  const { isError, isLoading, order, t, primeCopy } = useDispatchOrder(orderId);
   const [search, setSearch] = useState('');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -474,12 +489,13 @@ export function OrderDispatchDriverPage() {
   const { data, isFetching: isDriversLoading, isError: isDriversError } =
     useSearchDispatchDriversQuery({
       search,
-    });
+    },{skip:isLoading||isError||order.source==='prime-transfer'});
   const drivers = data?.drivers || [];
   const hasSearch = Boolean(search.trim());
   const visibleDrivers = useMemo(() => drivers, [drivers]);
 
   async function sendToDriver(driver) {
+    if (order.source === 'prime-transfer') return;
     setSelectedDriverId(driver.id);
     setMessage('');
     setError('');
@@ -498,6 +514,11 @@ export function OrderDispatchDriverPage() {
     }
   }
 
+  if (!isLoading && !isError && order.source === 'prime-transfer') {
+    return <OrderDispatchShell backTo="/history" title={t('orderDispatch.title')} subtitle={primeCopy.readOnly}>
+      <p className="orderDispatchState" role="status">{order.metadata?.primeManagement?.status === 'canceled' ? primeCopy.canceledNotice : primeCopy.readOnly}</p>
+    </OrderDispatchShell>;
+  }
   return (
     <OrderDispatchShell
       backTo={`/orders/${orderId}/dispatch`}

@@ -11,6 +11,7 @@ import {
 } from '../../historyUtils.js';
 import { getDateKey, parseDateValue } from '../../../shared/dateUtils.js';
 import { HistoryRouteModal } from '../HistoryRouteModal/HistoryRouteModal.jsx';
+import { primeManagerCopy } from '../../../../features/primeManager/copy.js';
 import { OrderChildSeats } from '../../../../features/orders/components/OrderChildSeats/OrderChildSeats.jsx';
 import './HistoryOrderCard.css';
 
@@ -551,7 +552,8 @@ function getOrderStatusLabel(status, isCompletedByTime, t) {
 }
 
 function HistoryOrderCard({ order, onOpen, referenceDate }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
+  const primeCanceled = order?.source === 'prime-transfer' && order?.metadata?.primeManagement?.status === 'canceled';
   const copyNoticeTimerRef = useRef(null);
   const [copyNoticeVisible, setCopyNoticeVisible] = useState(false);
   const [routeModal, setRouteModal] = useState({
@@ -559,13 +561,13 @@ function HistoryOrderCard({ order, onOpen, referenceDate }) {
     label: '',
   });
   const status = getHistoryBucket(order);
-  const completedByTime = isOrderCompletedByTime(order, referenceDate);
-  const statusLabel = getOrderStatusLabel(status, completedByTime, t);
+  const completedByTime = !primeCanceled && isOrderCompletedByTime(order, referenceDate);
+  const statusLabel = primeCanceled ? primeManagerCopy(language).canceled : getOrderStatusLabel(status, completedByTime, t);
   const customerName = getCustomerName(order);
   const totalPrice = getTotalPrice(order);
   const orderTripTime = getOrderTripTime(order);
   const flightNumber = normalizeFlightNumber(order?.flightNumber || order?.contractData?.flightNumber || '');
-  const flightStatus = !completedByTime && flightNumber && isFlightStatusDisplayWindow(orderTripTime)
+  const flightStatus = !primeCanceled && !completedByTime && flightNumber && isFlightStatusDisplayWindow(orderTripTime)
     ? normalizeFlightStatus(order?.metadata?.flightStatus, flightNumber)
     : null;
   const dateValue = formatDate(orderTripTime || order?.createdAt);
@@ -682,7 +684,9 @@ function HistoryOrderCard({ order, onOpen, referenceDate }) {
           </strong>
           <div className="orderItemHeaderActions">
             <div className="orderStatusBadgeWrap">
-              {completedByTime ? (
+              {primeCanceled ? (
+                <div className="orderStatusBadgeToday" style={{background:"#fee2e2",color:"#991b1b",borderColor:"#fecaca"}}>{statusLabel}</div>
+              ) : completedByTime ? (
                 <div className="orderStatusBadgeToday orderStatusBadgeToday--done">
                   <span className="orderStatusBadgeDot" aria-hidden="true" />
                   {statusLabel}

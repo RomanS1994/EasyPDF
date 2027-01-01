@@ -13,6 +13,7 @@ import { SettingsTaxInfoLink } from "./components/SettingsTaxInfoLink/SettingsTa
 import { SettingsTeamLink } from "./components/SettingsTeamLink/SettingsTeamLink.jsx";
 import { useI18n } from "@shared/app/i18n/useI18n.js";
 import { SettingsNotificationsLink } from "./components/SettingsNotificationsLink/SettingsNotificationsLink.jsx";
+import { SettingsPrimeManagerLink } from "../../features/primeManager/SettingsPrimeManagerLink.jsx";
 import "./SettingsPage.css";
 
 export function SettingsPage() {
@@ -34,6 +35,7 @@ export function SettingsPage() {
       <SettingsTaxInfoLink />
       <SettingsPlanUpgradeLink />
       <SettingsNotificationsLink />
+      <SettingsPrimeManagerLink />
 
       <section className="screenCard settingsPage-card">
         <div className="compactHeader">

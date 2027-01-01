@@ -420,6 +420,7 @@ export function CalendarPage() {
 
   const dayOrders = useMemo(() => {
     return orders
+      .filter(order => !(order.source === "prime-transfer" && order.metadata?.primeManagement?.status === "canceled"))
       .filter(order => getDateKey(getOrderTripTime(order)) === selectedDateKey)
       .sort((left, right) => {
         const leftTime = parseDateValue(getOrderTripTime(left))?.getTime() || 0;

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
+import { primeManagerCopy } from "../../../primeManager/copy.js";
 import { useNavigate } from "react-router-dom";
 
 import { BackButton } from "@shared/app/components/BackButton/BackButton.jsx";
@@ -256,7 +257,8 @@ export function OrderDetails({ orderId, onClose }) {
   const navigate = useNavigate();
   const currentUser = useSelector(selectUser);
   const token = useSelector(selectToken);
-  const { t } = useI18n();
+  const { t, language } = useI18n();
+  const primeCopy = primeManagerCopy(language);
   const canTransfer = hasManagerAccess(currentUser?.role);
   const [isClosing, setIsClosing] = useState(false);
   const [message, setMessage] = useState("");
@@ -297,6 +299,8 @@ export function OrderDetails({ orderId, onClose }) {
     );
 
   const order = data?.order || data || {};
+  const isPrimeOrder = order.source === "prime-transfer";
+  const isPrimeCanceled = isPrimeOrder && order.metadata?.primeManagement?.status === "canceled";
   const orderProvider = order?.contractData?.provider || {};
   const savedProviders = useMemo(() => getUserProviders(currentUser), [currentUser]);
   const isProviderAlreadySaved = savedProviders.some(provider =>
@@ -477,12 +481,14 @@ export function OrderDetails({ orderId, onClose }) {
   ]);
 
   async function handleDelete() {
+    if (isPrimeOrder) return;
     setMessage("");
     setError("");
     navigate(`/orders/${orderId}/dispatch`);
   }
 
   async function handleDownloadPdf(documentType) {
+    if (isPrimeCanceled) return;
     setMessage("");
     setError("");
 
@@ -532,6 +538,7 @@ export function OrderDetails({ orderId, onClose }) {
   }
 
   async function handleTransfer() {
+    if (isPrimeOrder) return;
     setMessage("");
     setError("");
 
@@ -606,6 +613,7 @@ export function OrderDetails({ orderId, onClose }) {
   }
 
   async function saveCommission(nextValue = commissionInput, nextCurrency = commissionCurrency) {
+    if (isPrimeOrder) return true;
     const formatted = formatPrice(nextValue, nextCurrency);
     const normalized = formatted || sanitizePriceInput(nextValue);
 
@@ -652,6 +660,7 @@ export function OrderDetails({ orderId, onClose }) {
   }
 
   function openCommissionEditor() {
+    if (isPrimeOrder) return;
     const currentValue = String(storedCommission || "").trim();
     const nextCurrency = detectCurrency(currentValue);
     const nextInput = extractNumericPrice(currentValue);
@@ -684,6 +693,7 @@ export function OrderDetails({ orderId, onClose }) {
   }
 
   function openPriceEditor() {
+    if (isPrimeOrder) return;
     const currentValue = String(storedPrice || "").trim();
     const nextCurrency = detectCurrency(currentValue);
     const nextInput = extractNumericPrice(currentValue);
@@ -701,6 +711,7 @@ export function OrderDetails({ orderId, onClose }) {
   }
 
   function openFlightNumberEditor() {
+    if (isPrimeOrder) return;
     setError("");
     setMessage("");
     setFlightNumberInput(normalizeFlightNumber(storedFlightNumber));
@@ -759,6 +770,7 @@ export function OrderDetails({ orderId, onClose }) {
   }
 
   async function saveFlightNumber() {
+    if (isPrimeOrder) return;
     const normalized = normalizeFlightNumber(flightNumberInput);
 
     if (normalized === storedFlightNumber) {
@@ -802,6 +814,7 @@ export function OrderDetails({ orderId, onClose }) {
   }
 
   async function savePrice() {
+    if (isPrimeOrder) return;
     const formatted = formatPrice(priceInput, priceCurrency);
     const normalized = formatted || sanitizePriceInput(priceInput);
 
@@ -867,6 +880,7 @@ export function OrderDetails({ orderId, onClose }) {
   }
 
   async function handleSaveAndClose() {
+    if (isPrimeOrder) { handleCloseRequest(); return; }
     const saved = await saveCommission();
 
     if (saved) {
@@ -926,6 +940,7 @@ export function OrderDetails({ orderId, onClose }) {
 
         {!isLoading && !isError ? (
           <>
+            {isPrimeCanceled ? <p className="orderWindow-error" role="status">{primeCopy.canceledNotice}</p> : isPrimeOrder ? <p className="orderWindow-state">{primeCopy.readOnly}</p> : null}
             <section className="orderSheetCard">
               <div className="orderSheetRows">
                 <div className="orderSheetInfoRow orderSheetInfoRow--primaryId">
@@ -1038,6 +1053,7 @@ export function OrderDetails({ orderId, onClose }) {
                   <div className="orderSheetFlightStat">
                     <OrderCardIcon name="takeoff" />
                     <span className="orderSheetCompactStatValue">{storedFlightNumber || "-"}</span>
+                    {!isPrimeOrder && (
                     <button
                       className="orderSheetEditButton"
                       type="button"
@@ -1046,6 +1062,7 @@ export function OrderDetails({ orderId, onClose }) {
                     >
                       <OrderGlyph name="edit" />
                     </button>
+                    )}
                   </div>
                 </div>
               </div>
@@ -1179,6 +1196,7 @@ export function OrderDetails({ orderId, onClose }) {
                   </div>
                   <div className="orderSheetPriceValue">
                     <span className="orderSheetInfoValue">{storedPrice || "-"}</span>
+                    {!isPrimeOrder && (
                     <button
                       className="orderSheetEditButton"
                       type="button"
@@ -1187,6 +1205,7 @@ export function OrderDetails({ orderId, onClose }) {
                     >
                       <OrderGlyph name="edit" />
                     </button>
+                    )}
                   </div>
                 </div>
 
@@ -1197,6 +1216,7 @@ export function OrderDetails({ orderId, onClose }) {
                   </div>
                   <div className="orderSheetPriceValue">
                     <span className="orderSheetInfoValue">{storedCommission || "-"}</span>
+                    {!isPrimeOrder && (
                     <button
                       className="orderSheetEditButton"
                       type="button"
@@ -1205,6 +1225,7 @@ export function OrderDetails({ orderId, onClose }) {
                     >
                       <OrderGlyph name="edit" />
                     </button>
+                    )}
                   </div>
                 </div>
 
@@ -1260,7 +1281,7 @@ export function OrderDetails({ orderId, onClose }) {
               </div>
             </section>
 
-            <div className="orderDrawer-actions orderDrawer-actions--doc">
+            {!isPrimeCanceled && <div className="orderDrawer-actions orderDrawer-actions--doc">
               <button
                 className="orderWindow-button orderWindow-button--doc"
                 type="button"
@@ -1277,7 +1298,7 @@ export function OrderDetails({ orderId, onClose }) {
               >
                 {isGenerating ? <RequestLoader inline size="sm" label={t('common.generating')} /> : t('contract.confirmationPdf')}
               </button>
-            </div>
+            </div>}
 
             <div className="orderDrawer-actions orderDrawer-actions--stacked">
               <button
@@ -1286,9 +1307,9 @@ export function OrderDetails({ orderId, onClose }) {
                 onClick={handleSaveAndClose}
                 disabled={isUpdatingOrder}
               >
-                {isUpdatingOrder ? <RequestLoader inline size="sm" label={t('common.saving')} /> : t('common.save')}
+                {isPrimeOrder ? t('common.back') : isUpdatingOrder ? <RequestLoader inline size="sm" label={t('common.saving')} /> : t('common.save')}
               </button>
-              {canTransfer ? (
+              {canTransfer && !isPrimeOrder ? (
                 <button
                   className="orderWindow-button orderWindow-button--transfer"
                   type="button"
@@ -1297,16 +1318,16 @@ export function OrderDetails({ orderId, onClose }) {
                   {t('contract.transferOrder')}
                 </button>
               ) : null}
-              <button
+              {!isPrimeOrder && <button
                 className="orderWindow-button orderWindow-button--danger"
                 type="button"
                 onClick={handleDelete}
               >
                 {t('common.delete')}
-              </button>
+              </button>}
             </div>
 
-            {showTransfer ? (
+            {showTransfer && !isPrimeOrder ? (
               <section className="orderDrawer-transfer">
                 <div className="orderDrawer-sectionTitleRow">
                   <h4 className="orderDrawer-sectionTitle">{t('contract.transferToAnotherDriver')}</h4>

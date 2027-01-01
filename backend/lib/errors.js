@@ -5,6 +5,8 @@ const STATUS_BY_MESSAGE = new Map([
   ['Business identifiers are already used', 409],
   ['Plan with this id already exists', 409],
   ['Order not found', 404],
+  ['Use Prime-Transfer management for booking changes', 403],
+  ['Prime-Transfer booking is canceled', 409],
   ['User not found', 404],
   ['Route not found', 404],
   ['Plan not found', 404],

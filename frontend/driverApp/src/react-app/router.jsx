@@ -24,6 +24,7 @@ import { ProvidersInfoPage } from './pages/ProvidersInfoPage/ProvidersInfoPage.j
 import { ProvidersPage } from './pages/ProvidersPage/ProvidersPage.jsx';
 import { NotificationsPage } from './pages/NotificationsPage/NotificationsPage.jsx';
 import { SettingsPage } from './pages/SettingsPage/SettingsPage.jsx';
+import { PrimeManagerPage } from './pages/PrimeManagerPage/PrimeManagerPage.jsx';
 import { SignInPage } from './pages/SignInPage/SignInPage.jsx';
 import { StatsPage } from './pages/StatsPage/StatsPage.jsx';
 import { TaxInfoFilePage } from './pages/TaxInfoFilePage/TaxInfoFilePage.jsx';
@@ -107,6 +108,10 @@ export const router = createBrowserRouter([
       {
         path: 'settings/notifications',
         element: <ProtectedRoute><NotificationsPage /></ProtectedRoute>,
+      },
+      {
+        path: 'settings/prime-manager',
+        element: <ProtectedRoute><PrimeManagerPage /></ProtectedRoute>,
       },
       {
         path: 'settings/business-profile',

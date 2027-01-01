@@ -59,16 +59,16 @@ test('real PostgreSQL: only accepted leg queues email, exact driver snapshot, in
     const raced=await Promise.allSettled([a,b].map(actor=>db.$transaction(tx=>acceptOrderOffer(tx,{actor,orderId:outgoing.orderId,offerId:outgoing.id,now:when,assignment:actor===a?driverA:driverB}))));
     assert.equal(raced.filter(x=>x.status==='fulfilled').length,1);const winner=raced[0].status==='fulfilled'?a:b;
     assert.equal(await db.assignmentConfirmationDelivery.count(),1);
-    const queued=await db.assignmentConfirmationDelivery.findUnique({where:{orderId:outgoing.orderId}});assert.equal(queued.driverUserId,winner.id);
+    const queued=await db.assignmentConfirmationDelivery.findFirst({where:{orderId:outgoing.orderId}});assert.equal(queued.driverUserId,winner.id);
     assert.equal(queued.payload.driver_name,winner===a?driverA.name:driverB.name);assert.equal(queued.payload.price,'55.00 EUR');assert.equal(queued.payload.from,'A Street 1, Prague');
     const sent=[];const deliver=async p=>{sent.push(p);};
     await drainAssignmentConfirmations(db,{send:deliver,now:new Date(Date.now()+1000)});await drainAssignmentConfirmations(db,{send:deliver,now:new Date(Date.now()+1000)});
     assert.equal(sent.length,1);assert.equal(sent[0].customer_email,'customer@example.invalid');
-    assert.equal((await db.assignmentConfirmationDelivery.findUnique({where:{orderId:outgoing.orderId}})).status,'sent');
+    assert.equal((await db.assignmentConfirmationDelivery.findFirst({where:{orderId:outgoing.orderId}})).status,'sent');
     await db.$transaction(tx=>acceptOrderOffer(tx,{actor:b,orderId:returning.orderId,offerId:returning.id,now:when,assignment:driverB}));
     assert.equal(await db.assignmentConfirmationDelivery.count(),2);
     await drainAssignmentConfirmations(db,{send:async()=>{throw Object.assign(new Error('rate limit'),{statusCode:429});},now:new Date(Date.now()+1000)});
-    const returnJob=await db.assignmentConfirmationDelivery.findUnique({where:{orderId:returning.orderId}});assert.equal(returnJob.status,'pending');
+    const returnJob=await db.assignmentConfirmationDelivery.findFirst({where:{orderId:returning.orderId}});assert.equal(returnJob.status,'pending');
     await db.assignmentConfirmationDelivery.update({where:{id:returnJob.id},data:{nextAttempt:new Date(0)}});
     await drainAssignmentConfirmations(db,{send:deliver,now:new Date(Date.now()+1000)});
     assert.equal(sent.length,2);assert.equal(sent[1].driver_name,driverB.name);assert.equal(sent[1].from,'B Hotel 2, Prague');assert.equal(sent[1].plate,'');
@@ -78,6 +78,6 @@ test('real PostgreSQL: only accepted leg queues email, exact driver snapshot, in
     await db.$transaction(tx=>acceptOrderOffer(tx,{actor:a,orderId:offer.orderId,offerId:offer.id,now:new Date(extra.t0.getTime()+PRIME_PRIORITY_MS),assignment:driverA}));
     let ambiguous=0;await drainAssignmentConfirmations(db,{send:async()=>{ambiguous++;throw new Error('timeout');},now:new Date(Date.now()+1000)});
     await drainAssignmentConfirmations(db,{send:deliver,now:new Date(Date.now()+100000)});assert.equal(ambiguous,1);assert.equal(sent.length,2);
-    assert.equal((await db.assignmentConfirmationDelivery.findUnique({where:{orderId:offer.orderId}})).status,'uncertain');
+    assert.equal((await db.assignmentConfirmationDelivery.findFirst({where:{orderId:offer.orderId}})).status,'uncertain');
   }finally{await db.$disconnect();}
 });

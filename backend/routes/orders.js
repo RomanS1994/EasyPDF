@@ -1,3 +1,5 @@
+import {lockPrimeOrder} from '../services/prime-manager.js';
+import {runPrimeManagerSync} from '../services/prime-manager-sync.js';
 import {runAssignmentEmailQueue} from '../services/assignment-confirmation.js';
 import { hasOpenMarketplaceOrder } from '../services/prime-marketplace.js';
 import { Prisma } from '@prisma/client';
@@ -132,6 +134,7 @@ async function findOrdersByTripDate(client, { from, limit, skip, to, userId }) {
         "orderNumber",
         "status",
         "flightNumber",
+        "source",
         "customer",
         "trip",
         "totalPrice",
@@ -161,6 +164,7 @@ async function findOrdersByTripDate(client, { from, limit, skip, to, userId }) {
       "orderNumber",
       "status",
       "flightNumber",
+      "source",
       "customer",
       "trip",
       "totalPrice",
@@ -290,6 +294,7 @@ async function handleUpdateOrder(request, response, orderId) {
 
   const updatedOrder = await runStoreTransaction({
     prisma: async tx => {
+      await lockPrimeOrder(tx,orderId);
       const order = await tx.order.findFirst({
         where: {
           id: orderId,
@@ -301,6 +306,18 @@ async function handleUpdateOrder(request, response, orderId) {
         throw new Error('Order not found');
       }
 
+      if(order.source==='prime-transfer'){
+        if(order.userId!==context.user.id||await hasOpenMarketplaceOrder(tx,orderId))throw new Error('You do not have access to this order');
+        // Drivers can generate their documents, but the client booking, fixed
+        // commission and provider-managed status are edited only in the owner cabinet.
+        if(order.metadata?.primeManagement?.status==='canceled')throw new Error('Prime-Transfer booking is canceled');
+        if((typeof body.totalPrice==='string'&&body.totalPrice!==order.totalPrice)||
+           (typeof body.flightNumber==='string'&&body.flightNumber.trim()!==order.flightNumber)||
+           (body.contractData&&JSON.stringify(body.contractData)!==JSON.stringify(order.contractData))||
+           (body.status&&body.status!=='pdf_generated'))throw new Error('Use Prime-Transfer management for booking changes');
+        const requested=body.metadata||{};
+        for(const key of ['primeTransfer','primeManagement','commission'])if(Object.prototype.hasOwnProperty.call(requested,key)&&JSON.stringify(requested[key])!==JSON.stringify(order.metadata?.[key]))throw new Error('Use Prime-Transfer management for booking changes');
+      }
       const isOwner = order.userId === context.user.id;
       const isManager = hasManagerAccess(context.user.role);
 
@@ -410,6 +427,7 @@ async function handleDeleteOrder(request, response, orderId) {
       if (!order) {
         throw new Error('Order not found');
       }
+      if(order.source==='prime-transfer')throw new Error('Use Prime-Transfer management for booking changes');
 
       const isOwner = order.userId === context.user.id;
       const isManager = hasManagerAccess(context.user.role);
@@ -490,6 +508,7 @@ async function handleAssignDriver(request, response, orderId) {
       if (!order) {
         throw new Error('Order not found');
       }
+      if(order.source==='prime-transfer')throw new Error('Use Prime-Transfer management for booking changes');
 
       if (!hasManagerAccess(context.user.role)) {
         throw new Error('Manager access is required to transfer this order');
@@ -600,6 +619,7 @@ async function handleCreateOrderOffer(request, response, orderId) {
       if (!order) {
         throw new Error('Order not found');
       }
+      if(order.source==='prime-transfer')throw new Error('Use Prime-Transfer management for booking changes');
 
       const isOwner = order.userId === context.user.id;
       const isManager = hasManagerAccess(context.user.role);
@@ -638,6 +658,7 @@ async function handleAcceptOrderOffer(request, response, orderId, offerId) {
   // The committed outbox survives restart; do not make accepting the trip
   // depend on the latency or availability of the email provider.
   void runAssignmentEmailQueue(prisma);
+  void runPrimeManagerSync(prisma);
 }
 
 async function handleSkipOrderOffer(request, response, orderId, offerId) {
@@ -774,7 +795,7 @@ export async function handleOrderRoutes(request, response, { pathName, url }) {
     const isOwner = order.userId === context.user.id;
     const isManager = hasManagerAccess(context.user.role);
 
-    if (!isOwner && (!isManager || await hasOpenMarketplaceOrder(prisma,orderId))) {
+    if (!isOwner && ((order.source==='prime-transfer'&&order.createdByUserId!==context.user.id)||!isManager||await hasOpenMarketplaceOrder(prisma,orderId))) {
       sendError(response, 403, 'You do not have access to this order');
       return true;
     }

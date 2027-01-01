@@ -10,6 +10,7 @@ import { ensureDefaultPlans } from './db/plans-store.js';
 import { syncSubscriptionPlanLimits } from './db/subscription-limits-store.js';
 import { bindRequestContext, handleCors } from './lib/http.js';
 import { sendHttpError } from './lib/errors.js';
+import {runPrimeManagerSync} from './services/prime-manager-sync.js';
 import {runAssignmentEmailQueue} from './services/assignment-confirmation.js';
 import { runPushQueue } from './services/push.js';
 import { routeRequest } from './routes/index.js';
@@ -78,6 +79,8 @@ async function startServer() {
   server.listen(PORT, () => {
     void runPushQueue(prisma);
     void runAssignmentEmailQueue(prisma);
+    void runPrimeManagerSync(prisma);
+    setInterval(()=>void runPrimeManagerSync(prisma),15000).unref();
     setInterval(()=>void runAssignmentEmailQueue(prisma),60000).unref();
     setInterval(() => void runPushQueue(prisma), 60000).unref();
     console.log(`pdf.app backend is running on http://localhost:${PORT}`);
