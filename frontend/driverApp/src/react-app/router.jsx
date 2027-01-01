@@ -34,6 +34,16 @@ import { TeamPage, TeamSearchPage } from './pages/TeamPage/TeamPage.jsx';
 
 export const router = createBrowserRouter([
   {
+    element: <App standalone />,
+    errorElement: <RouterError />,
+    children: [
+      {
+        path: 'settings/prime-manager',
+        element: <ProtectedRoute><PrimeManagerPage /></ProtectedRoute>,
+      },
+    ],
+  },
+  {
     element: <App />,
     errorElement: <RouterError />,
     children: [
@@ -108,10 +118,6 @@ export const router = createBrowserRouter([
       {
         path: 'settings/notifications',
         element: <ProtectedRoute><NotificationsPage /></ProtectedRoute>,
-      },
-      {
-        path: 'settings/prime-manager',
-        element: <ProtectedRoute><PrimeManagerPage /></ProtectedRoute>,
       },
       {
         path: 'settings/business-profile',

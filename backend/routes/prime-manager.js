@@ -5,6 +5,7 @@ import {allowedPrimeManager,dashboard,editManagerOrder,managerAction} from '../s
 import {enqueueManagerOfferPush,runPushQueue} from '../services/push.js';
 import {runAssignmentEmailQueue} from '../services/assignment-confirmation.js';
 import {runPrimeManagerSync} from '../services/prime-manager-sync.js';
+import {PRIME_PRIORITY_MS} from '../services/prime-marketplace.js';
 export async function handlePrimeManagerRoutes(request,response,{pathName}){
   if(!pathName.startsWith('/api/prime-manager/'))return false;
   response.setHeader('Cache-Control','private, no-store');
@@ -41,6 +42,8 @@ export async function handlePrimeManagerRoutes(request,response,{pathName}){
         return out;
       });
       sendJson(response,200,{order:result.order});void runPrimeManagerSync(prisma);void runPushQueue(prisma);
+      // Match initial intake's release timer for a reopened all-driver offer.
+      if(result.newOffer&&!result.newOffer.targetUserId)setTimeout(()=>void runPushQueue(prisma),PRIME_PRIORITY_MS).unref();
     }catch(e){sendJson(response,e.statusCode||500,{error:e.statusCode?e.message:'Order action unavailable'});}
     return true;
   }
