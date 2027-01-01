@@ -1,7 +1,7 @@
 import {randomUUID} from 'node:crypto';
 
 export const PRIME_MARKETPLACE = 'prime-marketplace';
-export const PRIME_PRIORITY_MS = 30_000;
+export const PRIME_PRIORITY_MS = 60_000;
 
 export function eligibleMarketplaceDriver(user) {
   return !!user?.id && !user.deletedAt && ['user','manager'].includes(user.role);
@@ -28,12 +28,23 @@ export async function publishPrimeMarketplace(tx,ownerId,orderIds,createdAt=new 
     targetType:PRIME_MARKETPLACE,status:'open',expiresAt:null,createdAt,updatedAt:createdAt,
   }))});
 }
-export async function marketplaceIsOpenForUser(db,bookingId,user,now=new Date()) {
+export async function marketplaceAvailability(db,bookingId,user,now=new Date()) {
   const receipt=await db.primeTransferImport.findUnique({where:{id:'prime-transfer:'+bookingId},select:{orderIds:true}});
-  if(!receipt||!Array.isArray(receipt.orderIds))return false;
+  if(!receipt||!Array.isArray(receipt.orderIds))return {available:false,retryAt:null};
   const offers=await db.orderOffer.findMany({where:{orderId:{in:receipt.orderIds},targetType:PRIME_MARKETPLACE},include:{targets:{where:{userId:user.id},select:{status:true}}}});
-  if(!offers.length)return false;
-  return offers.some(offer=>marketplaceVisible(offer,user,now)&&!offer.targets.some(target=>target.status!=='pending'));
+  let retryAt=null;
+  for(const offer of offers){
+    if(offer.status!=='open'||(offer.expiresAt&&offer.expiresAt<=now)||offer.targets.some(target=>target.status!=='pending'))continue;
+    if(marketplaceVisible(offer,user,now))return {available:true,retryAt:null};
+    if(eligibleMarketplaceDriver(user)){
+      const release=new Date(new Date(offer.createdAt).getTime()+PRIME_PRIORITY_MS);
+      if(release>now&&(!retryAt||release<retryAt))retryAt=release;
+    }
+  }
+  return {available:false,retryAt};
+}
+export async function marketplaceIsOpenForUser(db,bookingId,user,now=new Date()) {
+  return (await marketplaceAvailability(db,bookingId,user,now)).available;
 }
 export async function hasOpenMarketplaceOrder(db,orderId) {
   return !!(await db.orderOffer.findFirst({where:{orderId,targetType:PRIME_MARKETPLACE,status:'open'},select:{id:true}}));

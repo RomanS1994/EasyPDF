@@ -7,7 +7,7 @@ import {normalizePrimeBooking,importPrimeBooking} from './prime-transfer-import.
 import {enqueuePrimePush,drainPushQueue,registerDevice,normalizeSubscription} from './push.js';
 
 const sample={id:'111111111111111111111111',orderNumber:'TEST-MARKET',customer:{name:'PRIVATE CUSTOMER',email:'private@example.invalid',phone:'123456789'},currency:'EUR',totalOrderPrice:90,totalTripPrice:45,trip:{from:'Street 123, 123 45 City, Czechia',to:'Hotel 345, 234 56 City B, Czechia',time:'2027-01-03T10:00:00Z',distance:{value:20400,text:'20 km'},duration:{value:2100,text:'35 min'}},flightNumber:'LH1690',extras:{passengers:3,childSeats:{infant:1,booster:2}},note:'PRIVATE NOTE'};
-test('30-second server gate: only originator immediately, all drivers at boundary',()=>{
+test('60-second server gate: only originator immediately, all drivers at boundary',()=>{
   const createdAt=new Date('2027-01-01T10:00:00Z');
   const offer={targetType:PRIME_MARKETPLACE,status:'open',fromUserId:'owner',createdAt};
   const owner={id:'owner',role:'admin'},driver={id:'driver',role:'user'};
@@ -62,7 +62,7 @@ test('real PostgreSQL marketplace: delayed visibility/push, no premature claim, 
     const first=await publish(sample.id);
     const replay=await publish(sample.id);assert.equal(replay.duplicate,true);
     const {t0}=first;
-    const before=new Date(t0.getTime()+29999),after=new Date(t0.getTime()+30000);
+    const before=new Date(t0.getTime()+PRIME_PRIORITY_MS-1),after=new Date(t0.getTime()+PRIME_PRIORITY_MS);
     const initial=await listAvailableOrderOffers(db,owner,{now:t0});
     assert.equal(await countAvailableOrderOffers(db,owner,{now:t0}),1);
     assert.equal(await countAvailableOrderOffers(db,a,{now:before}),0);
@@ -88,8 +88,13 @@ test('real PostgreSQL marketplace: delayed visibility/push, no premature claim, 
     assert.equal((await listAvailableOrderOffers(db,a,{now:after})).length,0);
     assert.equal(await db.order.count({where:{id:offer.orderId,userId:owner.id,offers:{none:{status:'open'}}}}),1);
     // Second offer: it survives the priority period, all opted-in drivers receive it at release.
-    const second=await publish('222222222222222222222222'),secondAfter=new Date(second.t0.getTime()+30000);
+    const second=await publish('222222222222222222222222'),secondAfter=new Date(second.t0.getTime()+PRIME_PRIORITY_MS);
     await drainPushQueue(db,{send,now:new Date(second.t0.getTime()+1000)});
+    // Jobs queued by an older 30-second release must be rescheduled, not dropped.
+    await db.pushDelivery.updateMany({where:{bookingId:second.bookingId,sentAt:null,failedAt:null},data:{nextAttempt:new Date(second.t0.getTime()+30000)}});
+    await drainPushQueue(db,{send,now:new Date(second.t0.getTime()+30000)});
+    assert.equal(delivered.length,2);
+    assert.equal(await db.pushDelivery.count({where:{bookingId:second.bookingId,sentAt:null,failedAt:null,nextAttempt:secondAfter}}),2);
     await drainPushQueue(db,{send,now:secondAfter});
     assert.deepEqual(delivered.slice(1).map(x=>x[0]).sort(),['market-a','market-b','market-owner']);
     const [available]=await listAvailableOrderOffers(db,a,{now:secondAfter});
@@ -106,7 +111,7 @@ test('real PostgreSQL marketplace: delayed visibility/push, no premature claim, 
     assert.equal(await countAvailableOrderOffers(db,b,{now:secondAfter}),0);
     assert.equal((await listAvailableOrderOffers(db,b,{now:secondAfter})).length,0);
     // Third: all currently visible drivers may skip; it remains open and does not become an owner order.
-    const third=await publish('333333333333333333333333'),thirdAfter=new Date(third.t0.getTime()+30000);
+    const third=await publish('333333333333333333333333'),thirdAfter=new Date(third.t0.getTime()+PRIME_PRIORITY_MS);
     const [thirdOffer]=await listAvailableOrderOffers(db,owner,{now:third.t0});
     for(const actor of [owner,a,b,users['market-optout']]) await db.$transaction(tx=>skipOrderOffer(tx,{actor,orderId:thirdOffer.orderId,offerId:thirdOffer.id,now:thirdAfter}));
     assert.equal((await db.orderOffer.findUnique({where:{id:thirdOffer.id}})).status,'open');
@@ -120,7 +125,7 @@ test('real PostgreSQL marketplace: delayed visibility/push, no premature claim, 
     const deleted=await publish('444444444444444444444444');
     await db.order.delete({where:{id:deleted.orderIds[0]}});
     let phantom=0;
-    await drainPushQueue(db,{send:async()=>{phantom++},now:new Date(deleted.t0.getTime()+30000)});
+    await drainPushQueue(db,{send:async()=>{phantom++},now:new Date(deleted.t0.getTime()+PRIME_PRIORITY_MS)});
     assert.equal(phantom,0);
     // Normal shared offers and their expiry must agree with the list, too.
     const now=new Date();
