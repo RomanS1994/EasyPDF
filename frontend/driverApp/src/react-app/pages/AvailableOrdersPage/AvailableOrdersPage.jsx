@@ -13,6 +13,7 @@ import {
 import { readOrderChildSeats } from '../../features/orders/components/OrderChildSeats/orderChildSeats.js';
 import { OrderChildSeats } from '../../features/orders/components/OrderChildSeats/OrderChildSeats.jsx';
 import { formatDateTime, getOrderTripTime } from '../HistoryPage/historyUtils.js';
+import '../HistoryPage/components/HistoryOrderCard/HistoryOrderCard.css';
 import './AvailableOrdersPage.css';
 
 function getLocation(value) {
@@ -56,6 +57,24 @@ function VehicleIcon({ van, fallback }) {
   );
 }
 
+function ChildSeatIcon() {
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="10" cy="5" r="2"/><path d="M5 8v7a4 4 0 0 0 4 4h9m-8-10 2 5h4l3 5M3 19h2m12 0v2M8 19v2"/></svg>;
+}
+
+function SummaryStat({icon,label,value,seat=false}) {
+  return <span className={`availableOrderStat${seat?' availableOrderStat--seat':''}`} title={label} aria-label={`${label}: ${value}`}>
+    {seat?<ChildSeatIcon/>:<SvgIcon name={icon}/>}<span>{value}</span>
+  </span>;
+}
+
+function OrderDetailLine({icon,label,value,wide=false,comment=false}) {
+  if(!value||value==='-')return null;
+  return <div className={`availableOrderDetailLine${wide?' availableOrderDetailLine--wide':''}${comment?' availableOrderMeta-comment':''}`}>
+    <dt><span className="availableOrderDetailIcon"><SvgIcon name={icon}/></span><span>{label}</span></dt>
+    <dd>{value}</dd>
+  </div>;
+}
+
 export function AvailableOrderCard({
   actionState,
   isAccepting,
@@ -76,6 +95,10 @@ export function AvailableOrderCard({
   const premium=cars.some(car=>String(car.type).includes('premium'));
   const childSeats=readOrderChildSeats(offer.order);
   const detailId=useId();
+  const [day,clock]=summary.tripTime.split(',').map(part=>part.trim());
+  const source=marketplace?'Prime-Transfer':(vehicles?summary.customerName:'');
+  const priceParts=String(summary.totalPrice).match(/^(.*?)\s+([A-Z]{3})$/);
+  const amount=priceParts?priceParts[1]:summary.totalPrice, currency=priceParts?.[2];
   const passengers=Number(offer.order?.contractData?.passengers)||0;
   const luggage=Number(offer.order?.contractData?.trip?.luggageUnits||offer.order?.trip?.luggageUnits)||0;
   const isCurrentAccept = actionState.offerId === offer.id && actionState.action === 'accept';
@@ -89,59 +112,46 @@ export function AvailableOrderCard({
   },[offer.isOriginator,offer.priorityUntil]);
 
   return (
-    <article className={`availableOrderCard${expanded?' availableOrderCard--expanded':''}`}>
+    <article className={`orderItem availableOrderCard${expanded?' availableOrderCard--expanded':''}`}>
       <button className="availableOrderSummary" type="button" aria-expanded={expanded} aria-controls={detailId} onClick={onToggle}>
-        <span className={`availableOrderCard-icon${premium?' availableOrderCard-icon--premium':''}`}>
-          <VehicleIcon van={van} fallback={!vehicles} />
+        <span className="availableOrderSummary-header">
+          <span className={`availableOrderCard-icon${premium?' availableOrderCard-icon--premium':''}`}>
+            <VehicleIcon van={van} fallback={!vehicles} />
+          </span>
+          <span className="availableOrderSummary-main">
+            <span className="availableOrderSummary-class">{vehicles||summary.customerName}</span>
+            {source?<span className="availableOrderSummary-source">{source}</span>:null}
+          </span>
+          {marketplace?<span className="availableOrderSummary-stats">
+            <SummaryStat icon="user" label={t('contract.passengers')} value={passengers}/>
+            <SummaryStat icon="luggage" label={t('contract.luggageUnits')} value={luggage}/>
+            {!expanded&&childSeats.total>0?<SummaryStat label={t('contract.childSeatsSummary')} value={childSeats.total} seat/>:null}
+          </span>:null}
         </span>
-        <span className="availableOrderSummary-main">
-          <span className="availableOrderSummary-class">{vehicles||summary.customerName}</span>
-          <span className="availableOrderSummary-time"><SvgIcon name="clock"/>{summary.tripTime}</span>
-        </span>
-        <span className="availableOrderSummary-price">{summary.totalPrice}</span>
-        <span className="availableOrderSummary-chevron"><SvgIcon name="chevron-right"/></span>
         <span className="availableOrderSummary-route">
-          <span className="availableOrderSummary-stop"><span className="availableOrderSummary-dot"/><span>{summary.from}</span></span>
-          <span className="availableOrderSummary-stop"><span className="availableOrderSummary-dot availableOrderSummary-dot--destination"/><span>{summary.to}</span></span>
+          <span className="availableOrderSummary-stop"><span className="availableOrderSummary-dot"><SvgIcon name="location"/></span><span>{summary.from}</span></span>
+          <span className="availableOrderSummary-stop"><span className="availableOrderSummary-dot availableOrderSummary-dot--destination"><SvgIcon name="location"/></span><span>{summary.to}</span></span>
         </span>
-        {marketplace&&childSeats.total>0?<span className="availableOrderSummary-seats">{t('contract.childSeatsSummary')} · {childSeats.total}</span>:null}
-        {marketplace&&offer.isOriginator&&seconds>0?<span className="availableOrderPriority">{t('availableOrders.priority',{seconds})}</span>:null}
+        {marketplace&&offer.isOriginator&&seconds>0?<span className="availableOrderPriority"><SvgIcon name="clock"/>{t('availableOrders.priority',{seconds})}</span>:null}
+        <span className="availableOrderSummary-footer">
+          <span className="availableOrderSummary-price">
+            <SvgIcon name="wallet"/><span>{amount}{currency?<small> {currency}</small>:null}</span>
+          </span>
+          <span className="availableOrderSummary-time"><SvgIcon name="calendar"/><span><span>{day||'-'}</span>{clock?<strong>{clock}</strong>:null}</span></span>
+          <span className="availableOrderSummary-chevron"><SvgIcon name="chevron-right"/></span>
+        </span>
       </button>
       <div id={detailId} className="availableOrderDetails" hidden={!expanded}>
-        <header className="availableOrderCard-titleBlock">
-          <span>{summary.orderNumber}</span>
-          <strong>{summary.customerName}</strong>
-        </header>
-        <div className="availableOrderRoute">
-          <div><span>{t('contract.from')}</span><strong>{summary.from}</strong></div>
-          <SvgIcon name="route" />
-          <div><span>{t('contract.to')}</span><strong>{summary.to}</strong></div>
-        </div>
-      <dl className="availableOrderMeta">
-        <div>
-          <dt>{t('contract.tripTime')}</dt>
-          <dd>{summary.tripTime}</dd>
-        </div>
-        <div>
-          <dt>{t('contract.amountDue')}</dt>
-          <dd>{summary.totalPrice}</dd>
-        </div>
-        {marketplace&&vehicles?<div><dt>{t('availableOrders.vehicle')}</dt><dd>{vehicles}</dd></div>:null}
-        {marketplace?<div><dt>{t('contract.passengers')} / {t('contract.luggageUnits')}</dt><dd>{passengers} / {luggage}</dd></div>:null}
-        <div>
-          <dt>{t('availableOrders.sentBy')}</dt>
-          <dd>{summary.sender}</dd>
-        </div>
-        {summary.createdBy!==summary.sender?<div>
-          <dt>{t('orderDispatch.createdBy')}</dt>
-          <dd>{summary.createdBy}</dd>
-        </div>:null}
-        {summary.flightNumber?<div><dt>{t('contract.flightNumber')}</dt><dd>{summary.flightNumber}</dd></div>:null}
-        {summary.driverComment&&(!marketplace||offer.isOriginator)?<div className="availableOrderMeta-comment"><dt>{t('contract.driverComment')}</dt><dd>{summary.driverComment}</dd></div>:null}
-      </dl>
-
-      {offer.targetType==='prime-marketplace'?<OrderChildSeats order={offer.order}/>:null}
-      {offer.targetType==='prime-marketplace'&&!offer.isOriginator?<p className="availableOrderPrivacy">{t('availableOrders.contactAfterAccept')}</p>:null}
+        <dl className="availableOrderMeta">
+          <OrderDetailLine icon="hash" label={t('contract.orderNumber')} value={summary.orderNumber} wide/>
+          {vehicles&&summary.customerName!==source?<OrderDetailLine icon="user" label={t('contract.passenger')} value={summary.customerName}/>:null}
+          {summary.sender!==source?<OrderDetailLine icon="send" label={t('availableOrders.sentBy')} value={summary.sender}/>:null}
+          {summary.createdBy!==summary.sender?<OrderDetailLine icon="user" label={t('orderDispatch.createdBy')} value={summary.createdBy}/>:null}
+          <OrderDetailLine icon="plane" label={t('contract.flightNumber')} value={summary.flightNumber}/>
+          {summary.driverComment&&(!marketplace||offer.isOriginator)?<OrderDetailLine icon="message-circle" label={t('contract.driverComment')} value={summary.driverComment} wide comment/>:null}
+        </dl>
+        {marketplace?<OrderChildSeats order={offer.order}/>:null}
+        {marketplace&&!offer.isOriginator?<p className="availableOrderPrivacy">{t('availableOrders.contactAfterAccept')}</p>:null}
       <div className="availableOrderActions">
         <button
           className="availableOrderButton availableOrderButton--accept"
