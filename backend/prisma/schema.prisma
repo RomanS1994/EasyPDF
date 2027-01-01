@@ -163,6 +163,7 @@ model Order {
   user              User     @relation("OrderOwner", fields: [userId], references: [id], onDelete: Cascade)
   createdBy         User?    @relation("OrderCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
   offers            OrderOffer[]
+  assignmentConfirmations AssignmentConfirmationDelivery[]
 
   @@index([userId])
   @@index([createdByUserId])
@@ -335,4 +336,23 @@ model PushDelivery {
   @@unique([bookingId, deviceId])
   @@index([sentAt, failedAt, nextAttempt])
   @@map("push_deliveries")
+}
+
+model AssignmentConfirmationDelivery {
+  id           String   @id
+  orderId      String   @unique
+  offerId      String
+  driverUserId String
+  payload      Json
+  status       String   @default("pending")
+  attempts     Int      @default(0)
+  nextAttempt  DateTime @default(now())
+  leaseUntil   DateTime?
+  sentAt       DateTime?
+  lastError    String?
+  createdAt    DateTime @default(now())
+  order        Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([status, nextAttempt])
+  @@map("assignment_confirmation_deliveries")
 }

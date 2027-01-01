@@ -1,3 +1,4 @@
+import {runAssignmentEmailQueue} from '../services/assignment-confirmation.js';
 import { hasOpenMarketplaceOrder } from '../services/prime-marketplace.js';
 import { Prisma } from '@prisma/client';
 
@@ -622,16 +623,21 @@ async function handleCreateOrderOffer(request, response, orderId) {
 async function handleAcceptOrderOffer(request, response, orderId, offerId) {
   const context = await getAuthContext(request, response);
   if (!context) return;
+  const body=await readJsonBody(request);
 
   const order = await runStoreTransaction({
     prisma: tx => acceptOrderOffer(tx, {
       actor: context.user,
       orderId,
       offerId,
+      assignment:body?.assignment,
     }),
   });
 
   sendJson(response, 200, { order });
+  // The committed outbox survives restart; do not make accepting the trip
+  // depend on the latency or availability of the email provider.
+  void runAssignmentEmailQueue(prisma);
 }
 
 async function handleSkipOrderOffer(request, response, orderId, offerId) {

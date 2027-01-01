@@ -1,5 +1,6 @@
 import { timingSafeEqual, createHash } from 'node:crypto';
 import { buildOrderRecord } from './orders.js';
+import {isValidConfirmationEmail,normalizeConfirmationLanguage} from './assignment-confirmation.js';
 
 const hash = value => createHash('sha256').update(value).digest();
 export function authorizedImport(header, secret) {
@@ -53,6 +54,9 @@ export function normalizePrimeBooking(body, {usdToCzkRate} = {}) {
   const c = body.customer || {};
   const customer = {name:requiredText(c.name,200), email:optionalText(c.email,320), phone:optionalText(c.phone,80)};
   if (!customer.email && !customer.phone) throw new Error('Missing customer contact');
+  const confirmationMode=body.confirmationMode==='on-acceptance'?'on-acceptance':null;
+  if(confirmationMode&&!isValidConfirmationEmail(customer.email))throw new Error('Invalid booking email');
+  const language=normalizeConfirmationLanguage(body.language);
   const currency = requiredText(body.currency,3).toUpperCase();
   if (!['CZK','EUR','USD'].includes(currency)) throw new Error('Unsupported booking currency');
   if (currency === 'USD' && !(Number.isFinite(usdToCzkRate) && usdToCzkRate > 0)) throw new Error('USD conversion not configured');
@@ -91,7 +95,7 @@ export function normalizePrimeBooking(body, {usdToCzkRate} = {}) {
     const trip = {from:{address:leg.from},to:{address:leg.to},time:leg.localTime,paymentMethod:'',luggageUnits,childSeats, ...(distanceMeters?{distanceMeters}:{}), ...(durationSeconds?{durationSeconds}:{}), ...(leg.key==='return'&&(distanceMeters||durationSeconds)?{routeMetricsEstimate:true}:{})};
     const contractData = {customer,trip,passengers,luggageUnits,flightNumber:leg.flightNumber,totalPrice,comment:note,originalQuotedPrice:originalPrice};
     return {contractData, status:'created',source:'prime-transfer',flightNumber:leg.flightNumber,totalPrice,
-      metadata:{primeTransfer:{bookingId:id.toLowerCase(),bookingNumber:number,leg:leg.key,pickupInstant:leg.time,timezone:'Europe/Prague',originalPrice,conversionRate:rate,cars,note,paymentNotCollected:true}}};
+      metadata:{primeTransfer:{bookingId:id.toLowerCase(),bookingNumber:number,leg:leg.key,pickupInstant:leg.time,timezone:'Europe/Prague',originalPrice,conversionRate:rate,cars,note,paymentNotCollected:true,...(confirmationMode?{confirmationMode,language}:{})}}};
   })};
 }
 
