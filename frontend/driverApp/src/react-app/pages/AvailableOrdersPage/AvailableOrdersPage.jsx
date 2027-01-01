@@ -1,4 +1,6 @@
 import { useEffect, useId, useState } from 'react';
+import {useSelector} from 'react-redux';
+import {selectUser} from '@shared/features/auth/authSlice.js';
 
 import { RequestLoader, RequestLoadingState } from '@shared/app/components/RequestLoader/RequestLoader.jsx';
 import { SvgIcon } from '@shared/app/components/SvgIcon/SvgIcon.jsx';
@@ -14,6 +16,8 @@ import { readOrderChildSeats } from '../../features/orders/components/OrderChild
 import { OrderChildSeats } from '../../features/orders/components/OrderChildSeats/OrderChildSeats.jsx';
 import { formatDateTime, getOrderTripTime } from '../HistoryPage/historyUtils.js';
 import '../HistoryPage/components/HistoryOrderCard/HistoryOrderCard.css';
+import {getDateKey} from '../shared/dateUtils.js';
+import {availableOrderCopy,relativePickupDay,routeMetrics,readSeenOffers,storeSeenOffers,addSeenOffer} from './availableOrderPresentation.js';
 import './AvailableOrdersPage.css';
 
 function getLocation(value) {
@@ -37,7 +41,9 @@ function getOfferOrderSummary(offer, t) {
     totalPrice: order.totalPrice || contractData.totalPrice || '-',
     sender: offer.fromUser?.name || offer.fromUser?.email || '-',
     createdBy: order.createdBy?.name || order.createdBy?.email || offer.createdByUser?.name || '-',
-    flightNumber: contractData.flightNumber || trip.flightNumber || '',
+    flightNumber: contractData.flightNumber || order.flightNumber || trip.flightNumber || '',
+    pickup: getOrderTripTime(order),
+    trip,
     driverComment: contractData.comment || order.metadata?.primeTransfer?.note || '',
   };
 }
@@ -84,6 +90,9 @@ export function AvailableOrderCard({
   onSkip,
   expanded,
   onToggle,
+  isNew=false,
+  language='uk',
+  now=new Date(),
   t,
 }) {
   const summary = getOfferOrderSummary(offer, t);
@@ -96,6 +105,9 @@ export function AvailableOrderCard({
   const childSeats=readOrderChildSeats(offer.order);
   const detailId=useId();
   const [day,clock]=summary.tripTime.split(',').map(part=>part.trim());
+  const copy=availableOrderCopy(language);
+  const relativeDay=relativePickupDay(summary.pickup,now,language);
+  const metrics=routeMetrics(summary.trip,language);
   const source=marketplace?'Prime-Transfer':(vehicles?summary.customerName:'');
   const priceParts=String(summary.totalPrice).match(/^(.*?)\s+([A-Z]{3})$/);
   const amount=priceParts?priceParts[1]:summary.totalPrice, currency=priceParts?.[2];
@@ -120,7 +132,7 @@ export function AvailableOrderCard({
           </span>
           <span className="availableOrderSummary-main">
             <span className="availableOrderSummary-class">{vehicles||summary.customerName}</span>
-            {source?<span className="availableOrderSummary-source">{source}</span>:null}
+            {source||isNew?<span className="availableOrderSummary-sourceRow">{source?<span className="availableOrderSummary-source">{source}</span>:null}{isNew?<span className="availableOrderNew"><i/>{copy.newOrder}</span>:null}</span>:null}
           </span>
           {marketplace?<span className="availableOrderSummary-stats">
             <SummaryStat icon="user" label={t('contract.passengers')} value={passengers}/>
@@ -128,26 +140,29 @@ export function AvailableOrderCard({
             {!expanded&&childSeats.total>0?<SummaryStat label={t('contract.childSeatsSummary')} value={childSeats.total} seat/>:null}
           </span>:null}
         </span>
+        <span className="availableOrderReference">
+          <span className="availableOrderReference-number" title={`${t('contract.orderNumber')}: ${summary.orderNumber}`}><SvgIcon name="hash"/><span>{summary.orderNumber}</span></span>
+          {summary.flightNumber?<span className="availableOrderReference-flight" title={`${t('contract.flightNumber')}: ${summary.flightNumber}`}><SvgIcon name="plane"/><span>{summary.flightNumber}</span></span>:null}
+        </span>
         <span className="availableOrderSummary-route">
           <span className="availableOrderSummary-stop"><span className="availableOrderSummary-dot"><SvgIcon name="location"/></span><span>{summary.from}</span></span>
           <span className="availableOrderSummary-stop"><span className="availableOrderSummary-dot availableOrderSummary-dot--destination"><SvgIcon name="location"/></span><span>{summary.to}</span></span>
         </span>
+        {metrics.distance||metrics.duration?<span className="availableOrderRouteMetrics">{metrics.estimate?<span title={copy.estimate}>≈</span>:null}{metrics.distance?<span title={copy.distance}><SvgIcon name="route"/><b>{metrics.distance}</b></span>:null}{metrics.distance&&metrics.duration?<i/>:null}{metrics.duration?<span title={copy.duration}><SvgIcon name="clock"/><b>{metrics.duration}</b></span>:null}</span>:null}
         {marketplace&&offer.isOriginator&&seconds>0?<span className="availableOrderPriority"><SvgIcon name="clock"/>{t('availableOrders.priority',{seconds})}</span>:null}
         <span className="availableOrderSummary-footer">
           <span className="availableOrderSummary-price">
             <SvgIcon name="wallet"/><span>{amount}{currency?<small> {currency}</small>:null}</span>
           </span>
-          <span className="availableOrderSummary-time"><SvgIcon name="calendar"/><span><span>{day||'-'}</span>{clock?<strong>{clock}</strong>:null}</span></span>
+          <span className="availableOrderSummary-time"><SvgIcon name="calendar"/><span><span className={relativeDay?'availableOrderRelativeDay':''}>{relativeDay?`${relativeDay} · ${day?.slice(0,5)}`:day||'-'}</span>{clock?<strong>{clock}</strong>:null}</span></span>
           <span className="availableOrderSummary-chevron"><SvgIcon name="chevron-right"/></span>
         </span>
       </button>
       <div id={detailId} className="availableOrderDetails" hidden={!expanded}>
         <dl className="availableOrderMeta">
-          <OrderDetailLine icon="hash" label={t('contract.orderNumber')} value={summary.orderNumber} wide/>
           {vehicles&&summary.customerName!==source?<OrderDetailLine icon="user" label={t('contract.passenger')} value={summary.customerName}/>:null}
           {summary.sender!==source?<OrderDetailLine icon="send" label={t('availableOrders.sentBy')} value={summary.sender}/>:null}
           {summary.createdBy!==summary.sender?<OrderDetailLine icon="user" label={t('orderDispatch.createdBy')} value={summary.createdBy}/>:null}
-          <OrderDetailLine icon="plane" label={t('contract.flightNumber')} value={summary.flightNumber}/>
           {summary.driverComment&&(!marketplace||offer.isOriginator)?<OrderDetailLine icon="message-circle" label={t('contract.driverComment')} value={summary.driverComment} wide comment/>:null}
         </dl>
         {marketplace?<OrderChildSeats order={offer.order}/>:null}
@@ -190,7 +205,13 @@ export function AvailableOrderCard({
 }
 
 export function AvailableOrdersPage() {
-  const { t } = useI18n();
+  const { t,language } = useI18n();
+  const user=useSelector(selectUser),userId=user?.id||'';
+  const [seen,setSeen]=useState(()=>({userId,ids:readSeenOffers(userId)}));
+  useEffect(()=>{setSeen(current=>current.userId===userId?current:{userId,ids:readSeenOffers(userId)});},[userId]);
+  useEffect(()=>{if(seen.userId===userId)storeSeenOffers(userId,seen.ids);},[userId,seen]);
+  const [now,setNow]=useState(()=>new Date());
+  useEffect(()=>{const update=()=>setNow(previous=>getDateKey(previous)===getDateKey(new Date())?previous:new Date());const timer=setInterval(update,60000);document.addEventListener('visibilitychange',update);return()=>{clearInterval(timer);document.removeEventListener('visibilitychange',update);};},[]);
   const { data, isError, isLoading, refetch } = useGetAvailableOrdersQuery(undefined,{refetchOnMountOrArgChange:true});
   useEffect(()=>{
     const refresh=()=>{if(document.visibilityState==='visible')void refetch();};
@@ -274,7 +295,10 @@ export function AvailableOrdersPage() {
               isSkipping={isSkipping}
               offer={offer}
               expanded={expandedOfferId===offer.id}
-              onToggle={()=>setExpandedOfferId(current=>current===offer.id?'':offer.id)}
+              isNew={Boolean(userId&&seen.userId===userId&&!seen.ids.includes(offer.id))}
+              language={language}
+              now={now}
+              onToggle={()=>{setExpandedOfferId(current=>current===offer.id?'':offer.id);setSeen(current=>({userId,ids:addSeenOffer(current.userId===userId?current.ids:readSeenOffers(userId),offer.id)}));}}
               onAccept={acceptAvailableOrder}
               onSkip={skipAvailableOrder}
               t={t}

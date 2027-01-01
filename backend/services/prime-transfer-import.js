@@ -24,6 +24,12 @@ function count(value) {
   if (!Number.isInteger(value) || value < 0 || value > 1000) throw new Error('Invalid booking count');
   return value;
 }
+// Source Google directions use metres and seconds. Ignore missing or malformed
+// optional metrics instead of rejecting an otherwise valid booking.
+function routeMetric(value,max) {
+  const number=value?.value;
+  return typeof number==='number'&&Number.isFinite(number)&&number>0&&number<=max?Math.round(number):null;
+}
 function instant(value) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(value) || !Number.isFinite(Date.parse(value))) throw new Error('Invalid booking time');
   return new Date(value).toISOString();
@@ -53,6 +59,8 @@ export function normalizePrimeBooking(body, {usdToCzkRate} = {}) {
   const total = money(body.totalOrderPrice);
   const from = requiredText(body.trip?.from, 600), to = requiredText(body.trip?.to, 600);
   const departure = instant(body.trip?.time);
+  const distanceMeters=routeMetric(body.trip?.distance,20_000_000);
+  const durationSeconds=routeMetric(body.trip?.duration,604_800);
   const returned = body.returnTrip === true;
   const returnTime = returned ? instant(body.returnTripTime) : null;
   const departureLocal = scheduledLocalTime(body.trip?.localTime,departure);
@@ -80,7 +88,7 @@ export function normalizePrimeBooking(body, {usdToCzkRate} = {}) {
     const billedCurrency = currency === 'USD' ? 'CZK' : currency;
     const totalPrice = (amount/100).toFixed(2)+' '+billedCurrency;
     const originalPrice = (leg.amount/100).toFixed(2)+' '+currency;
-    const trip = {from:{address:leg.from},to:{address:leg.to},time:leg.localTime,paymentMethod:'',luggageUnits,childSeats};
+    const trip = {from:{address:leg.from},to:{address:leg.to},time:leg.localTime,paymentMethod:'',luggageUnits,childSeats, ...(distanceMeters?{distanceMeters}:{}), ...(durationSeconds?{durationSeconds}:{}), ...(leg.key==='return'&&(distanceMeters||durationSeconds)?{routeMetricsEstimate:true}:{})};
     const contractData = {customer,trip,passengers,luggageUnits,flightNumber:leg.flightNumber,totalPrice,comment:note,originalQuotedPrice:originalPrice};
     return {contractData, status:'created',source:'prime-transfer',flightNumber:leg.flightNumber,totalPrice,
       metadata:{primeTransfer:{bookingId:id.toLowerCase(),bookingNumber:number,leg:leg.key,pickupInstant:leg.time,timezone:'Europe/Prague',originalPrice,conversionRate:rate,cars,note,paymentNotCollected:true}}};

@@ -50,6 +50,17 @@ function locationArea(value) {
   if(parts.length>=2) return parts.slice(1).join(', ');
   return String(full).replace(/\b\d+[\w/.-]*\b/g,'').replace(/\s+/g,' ').trim()||'-';
 }
+// A flight number is a public operational identifier, not arbitrary notes.
+// Only expose recognized airline-flight code shapes before acceptance.
+function publicFlightNumber(value) {
+  if(typeof value!=='string')return '';
+  const code=value.trim().toUpperCase().replace(/\s+/g,' ');
+  const match=code.match(/^(?:([A-Z]{3}|[A-Z0-9]{2}))[ -]?(\d{1,5}[A-Z]?)$/);
+  return match&&/[A-Z]/.test(match[1])?`${match[1]} ${match[2]}`:'';
+}
+function publicMetric(value,max) {
+  return typeof value==='number'&&Number.isSafeInteger(value)&&value>0&&value<=max?value:null;
+}
 export function publicMarketplaceOrder(order) {
   const contract=order.contractData||{},trip=contract.trip||order.trip||{};
   const seats=trip.childSeats;
@@ -57,9 +68,11 @@ export function publicMarketplaceOrder(order) {
   const childSeats=seats&&typeof seats==='object'?{...(typeof seats.enabled==='boolean'?{enabled:seats.enabled}:{}),infant:quantity(seats.infant),child:quantity(seats.child),booster:quantity(seats.booster)}:null;
   // Whitelist only operational preview fields. The accepting driver receives
   // the complete authorized order afterwards; no customer contacts, notes or PDF here.
-  const safeTrip={from:locationArea(trip.from),to:locationArea(trip.to),time:trip.time||order.trip?.time||'',...(childSeats?{childSeats}:{}),luggageUnits:quantity(trip.luggageUnits||contract.luggageUnits)};
+  const distanceMeters=publicMetric(trip.distanceMeters,20_000_000),durationSeconds=publicMetric(trip.durationSeconds,604_800);
+  const flightNumber=publicFlightNumber(contract.flightNumber||order.flightNumber||trip.flightNumber);
+  const safeTrip={from:locationArea(trip.from),to:locationArea(trip.to),time:trip.time||order.trip?.time||'',...(childSeats?{childSeats}:{}),luggageUnits:quantity(trip.luggageUnits||contract.luggageUnits),...(distanceMeters?{distanceMeters}:{}),...(durationSeconds?{durationSeconds}:{}),...(trip.routeMetricsEstimate===true&&(distanceMeters||durationSeconds)?{routeMetricsEstimate:true}:{})};
   return {id:order.id,orderNumber:order.orderNumber,status:order.status,source:'prime-transfer',
     customer:{name:'Prime-Transfer'},trip:safeTrip,totalPrice:order.totalPrice||contract.totalPrice||'',
-    contractData:{trip:safeTrip,passengers:quantity(contract.passengers),totalPrice:order.totalPrice||contract.totalPrice||''},
+    contractData:{trip:safeTrip,passengers:quantity(contract.passengers),totalPrice:order.totalPrice||contract.totalPrice||'',...(flightNumber?{flightNumber}:{})},
     vehicleTypes:Array.isArray(order.metadata?.primeTransfer?.cars)?order.metadata.primeTransfer.cars.map(car=>({type:String(car.type||'').slice(0,80),count:quantity(car.count)})):[]};
 }
