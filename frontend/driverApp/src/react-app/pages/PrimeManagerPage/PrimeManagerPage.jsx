@@ -5,13 +5,19 @@ import { selectUser } from '@shared/features/auth/authSlice.js';
 import { useI18n } from '@shared/app/i18n/useI18n.js';
 import { usePrimeManagerAccessQuery, usePrimeManagerDashboardQuery, usePrimeManagerEditMutation, usePrimeManagerActionMutation } from '../../features/primeManager/primeManagerApi.js';
 import { primeManagerCopy } from '../../features/primeManager/copy.js';
+import {filterPeriod,monthOptions,overviewMetrics,financialSummaries,isActiveOrder} from './overview.js';
 import './PrimeManagerPage.css';
 
 const icons = {
+  overview: <><path d="m3 10 9-7 9 7v10H3z"/><path d="M9 20v-7h6v7"/></>,
+  completed: <><rect x="4" y="4" width="16" height="16" rx="4"/><path d="m8 12 3 3 5-6"/></>,
+  pending: <><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></>,
+  filter: <><path d="M3 5h18M6 12h12M9 19h6"/><circle cx="8" cy="5" r="1.5" fill="currentColor"/><circle cx="16" cy="12" r="1.5" fill="currentColor"/></>,
   briefcase: <><rect x="3" y="6" width="18" height="15" rx="3"/><path d="M8 6V3h8v3M3 11h18M10 11v3h4v-3"/></>,
-  orders: <><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M8 3v4M16 3v4M4 10h16M8 14h8M8 18h5"/></>,
-  drivers: <><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></>,
-  finance: <><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="12" cy="12" r="3"/><path d="M6 12h1m10 0h1"/></>,
+  calendar: <><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M8 3v4M16 3v4M4 10h16M8 14h8M8 18h5"/></>,
+  orders: <><path d="M3 15v-4l3-7h12l3 7v4M5 18v2M19 18v2"/><rect x="3" y="11" width="18" height="7" rx="2"/><path d="M6 14h2m8 0h2"/></>,
+  drivers: <><circle cx="10" cy="7" r="3.5"/><path d="M3 20v-1a7 7 0 0 1 14 0v1H3M17 4a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5v2"/></>,
+  finance: <><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v4c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 9v4c0 1.7 3.6 3 8 3s8-1.3 8-3V9M4 13v4c0 1.7 3.6 3 8 3s8-1.3 8-3v-4"/></>,
   history: <><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></>,
   pin: <><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></>,
   chevron: <path d="m9 6 6 6-6 6"/>,
@@ -29,9 +35,9 @@ function Icon({name}) {
 }
 
 const locales={uk:'uk-UA',cs:'cs-CZ',en:'en-GB'};
-function fmtMoney(value, currency, language) {
+function fmtMoney(value, currency, language, compact=false) {
   if (value == null || !Number.isSafeInteger(Number(value)) || !currency) return '—';
-  try { return new Intl.NumberFormat(locales[language] || 'en-GB',{style:'currency',currency}).format(Number(value)/100); }
+  try { return new Intl.NumberFormat(locales[language] || 'en-GB',{style:'currency',currency,...(compact?{currencyDisplay:'narrowSymbol'}:{})}).format(Number(value)/100); }
   catch { return (Number(value)/100).toFixed(2)+' '+currency; }
 }
 function fmtDate(value,language) {
@@ -93,17 +99,82 @@ function WorkspaceState({icon,title,description,actionLabel,onAction,loading=fal
     {actionLabel&&onAction&&<button type="button" className="pmSecondary pmStateAction" onClick={onAction}><Icon name={error?'refresh':icon==='search'?'close':'refresh'}/>{actionLabel}</button>}
   </section>;
 }
+function StatusBadge({order,t}) {
+  return <span className="pmBadge" data-status={order.status}>{order.status==='available'?t.waitingDriver:translate(t,order.status)}</span>;
+}
+function OrderFlags({order,t}) {
+  return <>{order.finance?.test&&<span className="pmBadge" data-status="test">{t.test}</span>}{order.archived&&<span className="pmBadge" data-status="archived">{t.archived}</span>}{order.finance?.selfOperated&&<span className="pmBadge" data-status="self-operated">{t.selfOperated}</span>}</>;
+}
+function OrderRoute({order,t}) {
+  return <span className="pmRoute"><span><Icon name="pin"/><span className="pmRouteAddress">{textValue(order.from)||t.missing}</span></span><span><Icon name="pin"/><span className="pmRouteAddress">{textValue(order.to)||t.missing}</span></span></span>;
+}
+function OrderListHeader({t}) {
+  return <div className="pmOrderListHeader" aria-hidden="true"><span>{t.dateTime}</span><span>{t.route}</span><span>{t.status}</span><span>{t.drivers}</span><span>{t.price}</span></div>;
+}
+function OrderPreview({order,t,language,onClick}) {
+  return <button type="button" className="pmPreviewRow" onClick={onClick}>
+    <span className="pmPreviewDate"><Icon name="calendar"/><span>{fmtDate(order.pickupTime,language)}</span></span>
+    <OrderRoute order={order} t={t}/>
+    <span className="pmPreviewStatus"><StatusBadge order={order} t={t}/><OrderFlags order={order} t={t}/></span>
+    <span className="pmPreviewDriver"><Icon name="drivers"/><span>{textValue(order.driver?.name)||'—'}</span></span>
+    <span className="pmPreviewPrice"><strong>{fmtMoney(order.finance?.grossMinor,order.finance?.currency,language,true)}</strong><Icon name="chevron"/></span>
+  </button>;
+}
+function DriverIdentity({driver,t,showPlate=false}) {
+  const name=driver.name||t.missing;
+  const initials=name.trim().split(/\s+/).slice(0,2).map(p=>p.charAt(0).toUpperCase()).join('');
+  return <><span className="pmAvatar" aria-hidden="true">{initials||'?'}</span><span className="pmIdentityText"><strong>{name}</strong><span><Icon name="car"/>{driver.vehicle||t.missing}{showPlate&&driver.plate?' · '+driver.plate:''}</span></span></>;
+}
+function PeriodPicker({orders,value,onChange,t,language}) {
+  return <label className="pmPeriod"><Icon name="calendar"/><select aria-label={t.period} value={value} onChange={e=>onChange(e.target.value)}>
+    <option value="">{t.allPeriods}</option>{monthOptions(orders).map(m=><option key={m} value={m}>{new Intl.DateTimeFormat(locales[language]||'en-GB',{month:'short',year:'numeric',timeZone:'UTC'}).formatToParts(new Date(m+'-01T00:00:00Z')).filter(p=>p.type==='month'||p.type==='year').map(p=>p.value).join(' ')}</option>)}
+  </select></label>;
+}
+function Rules({title,children}) {return <details className="pmRules"><summary><Icon name="shield"/>{title}<Icon name="chevron"/></summary><p>{children}</p></details>;}
+function Overview({data,t,language,period,orderStatus,onOpenOrder,onOpenTab,onFilterStatus}) {
+  const scoped=filterPeriod(data.orders||[],period);
+  const metrics=overviewMetrics(scoped);
+  const recent=scoped.filter(o=>!orderStatus||o.status===orderStatus).slice().sort((a,b)=>{
+    const aActive=isActiveOrder(a),bActive=isActiveOrder(b);
+    if(aActive!==bActive)return aActive?-1:1;
+    return aActive?String(a.pickupTime).localeCompare(String(b.pickupTime)):String(b.pickupTime).localeCompare(String(a.pickupTime));
+  }).slice(0,6);
+  const drivers=(data.drivers||[]).slice(0,5);
+  const metricCard=(icon,label,value,action)=><button type="button" className="pmMetric" onClick={action}><Icon name={icon}/><span><span>{label}</span><strong>{value}</strong></span></button>;
+  return <>
+    <div className="pmMetrics">
+      {metricCard('car',t.activeTrips,metrics.active,()=>onFilterStatus('active'))}
+      {metricCard('pending',t.availableTrips,metrics.available,()=>onFilterStatus('available'))}
+      {metricCard('completed',t.completedTrips,metrics.completed,()=>onFilterStatus('completed'))}
+      <button type="button" className="pmMetric pmMetric--money" onClick={()=>onOpenTab('finance')}><Icon name="finance"/><span><span>{t.earnedCommission}</span><strong>{metrics.commission.length?metrics.commission.map(c=><span key={c.currency}>{fmtMoney(c.completedCommissionMinor,c.currency,language,true)}</span>):t.noCommission}</strong><small>{t.earnedHint}</small></span></button>
+    </div>
+    {metrics.testCount>0&&<p className="pmTestNote">{t.testsVisible}</p>}
+    <div className="pmOverviewGrid">
+      <section className="pmOverviewPanel">
+        <header className="pmOverviewHeading"><h3>{t.orders}</h3><button type="button" onClick={()=>onOpenTab('orders')}>{t.viewAll}<Icon name="chevron"/></button></header>
+        <OrderListHeader t={t}/>
+        <div className="pmOverviewOrders">{recent.map(o=><OrderPreview key={o.id} order={o} t={t} language={language} onClick={()=>onOpenOrder(o.id)}/>)}</div>
+        {!recent.length&&<p className="pmInlineEmpty"><Icon name="orders"/>{t.noRecentOrders}</p>}
+      </section>
+      <section className="pmOverviewPanel pmOverviewDrivers">
+        <header className="pmOverviewHeading"><h3>{t.drivers}</h3><button type="button" onClick={()=>onOpenTab('drivers')}>{t.viewAll}<Icon name="chevron"/></button></header>
+        {drivers.map(d=>{const assigned=scoped.filter(o=>isActiveOrder(o)&&o.status==='assigned'&&o.driver?.id===d.id).length;return <button type="button" className="pmDriverPreview" key={d.id} onClick={()=>onOpenTab('drivers')}><DriverIdentity driver={d} t={t}/>{assigned>0&&<span className="pmBadge" data-status="assigned" title={t.activeAssignments}>{assigned}</span>}<Icon name="chevron"/></button>})}
+        {!drivers.length&&<p className="pmInlineEmpty"><Icon name="drivers"/>{t.driversEmpty}</p>}
+      </section>
+    </div>
+  </>;
+}
 function OrderCard({order,expanded,onToggle,onEdit,onAction,eligibleDrivers,t,language}) {
   const f=order.finance;
   return <article className="pmOrder">
     <button className="pmOrderButton" type="button" aria-expanded={expanded} onClick={onToggle}>
       <span className="pmOrderHead">
-        <span className="pmIconBox"><Icon name="car"/></span>
+        <span className="pmIconBox"><Icon name="calendar"/></span>
         <span className="pmOrderMeta"><strong title={order.orderNumber || order.id}>{order.orderNumber || order.id}</strong><span>{fmtDate(order.pickupTime,language)}</span></span>
       </span>
-      <span className="pmOrderTail"><span className="pmGross">{fmtMoney(f?.grossMinor,f?.currency,language)}</span><span className="pmChevron"><Icon name="chevron"/></span></span>
-      <span className="pmRoute"><span><Icon name="pin"/><span className="pmRouteAddress">{textValue(order.from) || t.missing}</span></span><span><Icon name="pin"/><span className="pmRouteAddress">{textValue(order.to) || t.missing}</span></span></span>
-      <span className="pmCardFoot"><span className="pmBadge" data-status={order.status}>{translate(t,order.status)}</span>{order.finance?.test&&<span className="pmBadge" data-status="test">{t.test}</span>}{order.archived&&<span className="pmBadge" data-status="archived">{t.archived}</span>}{order.finance?.selfOperated&&<span className="pmBadge" data-status="self-operated">{t.selfOperated}</span>}<span className="pmDriverInline"><Icon name="drivers"/><span>{textValue(order.driver?.name) || t.unassigned}</span></span></span>
+      <span className="pmOrderTail"><span className="pmGross">{fmtMoney(f?.grossMinor,f?.currency,language,true)}</span><span className="pmChevron"><Icon name="chevron"/></span></span>
+      <OrderRoute order={order} t={t}/>
+      <span className="pmCardFoot"><StatusBadge order={order} t={t}/><OrderFlags order={order} t={t}/></span><span className="pmDriverInline"><Icon name="drivers"/><span>{textValue(order.driver?.name) || t.unassigned}</span></span>
     </button>
     {expanded && <div className="pmDetails">
       <dl className="pmFields">
@@ -113,10 +184,8 @@ function OrderCard({order,expanded,onToggle,onEdit,onAction,eligibleDrivers,t,la
         <Field label={t.comment} value={order.comment} t={t} wide/><Field label={t.dispatchStatus} value={translate(t,order.dispatchStatus)} t={t}/>
         <Field label={t.syncStatus} value={translate(t,order.syncStatus)} t={t}/><Field label={t.mailStatus} value={translate(t,order.mailStatus)} t={t}/>
       </dl>
-      <h3>{t.driverDetails}</h3>
-      <DriverDetails driver={order.driver} t={t}/>
-      <h3>{t.finance}</h3>
-      <PriceFields f={f} t={t} language={language}/>
+      <details className="pmDetailSection"><summary><Icon name="drivers"/>{t.driverDetails}<Icon name="chevron"/></summary><DriverDetails driver={order.driver} t={t}/></details>
+      <details className="pmDetailSection"><summary><Icon name="finance"/>{t.finance}<Icon name="chevron"/></summary><PriceFields f={f} t={t} language={language}/></details>
       {order.status==='untracked' && <p className="pmDisclaimer">{t.untrackedNotice}</p>}
       <div className="pmActions">{!order.archived && order.status!=='untracked' && <button className="pmPrimary" type="button" onClick={()=>onEdit(order)}><Icon name="edit"/>{t.edit}</button>}
       {order.status==='assigned'&&!order.archived&&pickupHasPassed(order.pickupTime)&&<button className="pmSecondary" type="button" onClick={()=>onAction(order,'complete')}>{t.complete}</button>}
@@ -231,34 +300,36 @@ function ActionDialog({order,action,eligibleDrivers,onClose,onSaved,t}) {
     </form>
   </dialog>;
 }
-function Finance({dashboard,t,language,onRefresh}) {
-  const summaries=dashboard.summary || [];
+function Finance({dashboard,period,t,language,onRefresh}) {
+  const scoped=filterPeriod(dashboard.orders||[],period);
+  const summaries=financialSummaries(scoped);
   const byDriver=new Map();
-  for(const order of dashboard.orders || []){
+  for(const order of scoped){
     const driver=order.driver;const f=order.finance;
     if(!driver?.id || !f?.currency || f.grossMinor==null || f.commissionMinor==null || f.driverNetMinor==null || f.test || f.selfOperated || ['cancelled','canceled'].includes(String(order.status).toLowerCase()))continue;
     let key=JSON.stringify([driver.id,f.currency]);
-    if(!byDriver.has(key))byDriver.set(key,{driver,currency:f.currency,grossMinor:0,commissionMinor:0,driverNetMinor:0,completedMinor:0});
+    if(!byDriver.has(key))byDriver.set(key,{driver,currency:f.currency,grossMinor:0,commissionMinor:0,driverNetMinor:0,completedMinor:0,paidMinor:0,dueMinor:0});
     const group=byDriver.get(key);
     for(const k of ['grossMinor','commissionMinor','driverNetMinor'])if(Number.isSafeInteger(f[k]))group[k]+=f[k];
-    if(['completed','done'].includes(String(order.status).toLowerCase()) && Number.isSafeInteger(f.grossMinor))group.completedMinor+=f.grossMinor;
+    if(['completed','done'].includes(String(order.status).toLowerCase()) && Number.isSafeInteger(f.grossMinor)){group.completedMinor+=f.grossMinor;if(f.settlementStatus==='paid')group.paidMinor+=f.commissionMinor;else group.dueMinor+=f.commissionMinor;}
   }
   return <>
-    <p className="pmDisclaimer"><Icon name="finance"/>{t.financialNote}</p>
+
     {!summaries.length?<WorkspaceState icon="finance" title={t.financeEmpty} description={t.financeEmptyBody} actionLabel={t.refreshData} onAction={onRefresh}/>:<>
     <div className="pmGrid pmFinanceGrid">
       {summaries.map(s=><article className="pmPanel pmSummary" key={s.currency}>
         <div className="pmSummaryHeader"><span className="pmIconBox"><Icon name="finance"/></span><h3>{s.currency}</h3></div><div className="pmSummaryAmount"><span className="pmMuted">{t.projected}</span><strong className="pmLarge">{fmtMoney(s.grossMinor,s.currency,language)}</strong></div>
-        <dl className="pmFields"><Field label={t.projectedCommission} value={fmtMoney(s.commissionMinor,s.currency,language)} t={t}/><Field label={t.projectedDriverNet} value={fmtMoney(s.driverNetMinor,s.currency,language)} t={t}/>
-          <Field label={t.completedGross} value={fmtMoney(s.completedGrossMinor,s.currency,language)} t={t}/><Field label={t.completedCommission} value={fmtMoney(s.completedCommissionMinor,s.currency,language)} t={t}/><Field label={t.completedDriverNet} value={fmtMoney(s.completedDriverNetMinor,s.currency,language)} t={t}/>
+        <div className="pmProgress" role="meter" aria-label={t.progress} aria-valuemin={0} aria-valuemax={100} aria-valuenow={s.grossMinor?Math.round(s.completedGrossMinor/s.grossMinor*100):0}><span style={{width:(s.grossMinor?Math.min(100,s.completedGrossMinor/s.grossMinor*100):0)+'%'}}/></div><dl className="pmFields"><Field label={t.projectedCommission} value={fmtMoney(s.commissionMinor,s.currency,language)} t={t}/><Field label={t.projectedDriverNet} value={fmtMoney(s.driverNetMinor,s.currency,language)} t={t}/>
+          <Field label={t.completedGross} value={fmtMoney(s.completedGrossMinor,s.currency,language)} t={t}/><Field label={t.completedCommission} value={fmtMoney(s.completedCommissionMinor,s.currency,language)} t={t}/><Field label={t.completedDriverNet} value={fmtMoney(s.completedDriverNetMinor,s.currency,language)} t={t}/><Field label={t.paidCommission} value={fmtMoney(s.paidCommissionMinor,s.currency,language)} t={t}/><Field label={t.dueCommission} value={fmtMoney(s.dueCommissionMinor,s.currency,language)} t={t}/>
         </dl></article>)}
     </div>
     <h3 className="pmSectionHeading">{t.driverReport}</h3>
     <div className="pmGrid pmFinanceGrid">{[...byDriver.values()].map(group=><article className="pmPanel pmSummary" key={group.driver.id+group.currency}>
       <h3>{group.driver.name} · {group.currency}</h3>
-      <dl className="pmFields"><Field label={t.projected} value={fmtMoney(group.grossMinor,group.currency,language)} t={t}/><Field label={t.projectedCommission} value={fmtMoney(group.commissionMinor,group.currency,language)} t={t}/><Field label={t.projectedDriverNet} value={fmtMoney(group.driverNetMinor,group.currency,language)} t={t}/><Field label={t.completedGross} value={fmtMoney(group.completedMinor,group.currency,language)} t={t}/></dl>
+      <dl className="pmFields"><Field label={t.projected} value={fmtMoney(group.grossMinor,group.currency,language)} t={t}/><Field label={t.projectedCommission} value={fmtMoney(group.commissionMinor,group.currency,language)} t={t}/><Field label={t.projectedDriverNet} value={fmtMoney(group.driverNetMinor,group.currency,language)} t={t}/><Field label={t.completedGross} value={fmtMoney(group.completedMinor,group.currency,language)} t={t}/><Field label={t.paidCommission} value={fmtMoney(group.paidMinor,group.currency,language)} t={t}/><Field label={t.dueCommission} value={fmtMoney(group.dueMinor,group.currency,language)} t={t}/></dl>
     </article>)}</div>
     {!byDriver.size&&<p className="pmPanel pmMuted">{t.noDriverReport}</p>}</>}
+    <Rules title={t.financeRules}>{t.financialNote}</Rules>
   </>;
 }
 function HistoryEntry({entry,dashboard,t,language}) {
@@ -293,18 +364,20 @@ function HistoryEntry({entry,dashboard,t,language}) {
     </div>
   </article>;
 }
-const CRM_TABS=['orders','drivers','finance','history'];
+const CRM_TABS=['overview','orders','drivers','finance','history'];
 function OwnerDashboard({userId,t,language}) {
   const [params,setParams]=useSearchParams();
-  const tab=CRM_TABS.includes(params.get('tab'))?params.get('tab'):'orders';
+  const tab=CRM_TABS.includes(params.get('tab'))?params.get('tab'):'overview';
   useEffect(()=>{window.scrollTo({top:0,left:0,behavior:'auto'});},[tab]);
   function setTab(key) {
     if(key===tab)return;
     const next=new URLSearchParams(params);
-    if(key==='orders')next.delete('tab');else next.set('tab',key);
+    if(key==='overview')next.delete('tab');else next.set('tab',key);
     setParams(next);
   }
   const [search,setSearch]=useState(''),[status,setStatus]=useState(''),[fromDate,setFromDate]=useState(''),[toDate,setToDate]=useState('');
+  const [period,setPeriod]=useState(()=>monthOptions([])[0]||''),[overviewStatus,setOverviewStatus]=useState(''),[financePeriod,setFinancePeriod]=useState('');
+  const [mobileFilters,setMobileFilters]=useState(false);
   const hasFilters=!!(search.trim()||status||fromDate||toDate);
   function clearFilters(){setSearch('');setStatus('');setFromDate('');setToDate('');}
   const [expanded,setExpanded]=useState(null), [editOrder,setEditOrder]=useState(null), [actionOrder,setActionOrder]=useState(null);
@@ -315,41 +388,43 @@ function OwnerDashboard({userId,t,language}) {
     const query=search.trim().toLocaleLowerCase();
     return orders.filter(o=>{
       const date=inputDate(o.pickupTime).slice(0,10);
-      return (!status || o.status===status)&&(!fromDate || date>=fromDate)&&(!toDate || date<=toDate)&&(!query || [
+      return (!status || (status==='active'?isActiveOrder(o):o.status===status))&&(!fromDate || date>=fromDate)&&(!toDate || date<=toDate)&&(!query || [
         o.orderNumber,o.bookingNumber,textValue(o.from),textValue(o.to),o.customer?.name,o.driver?.name,o.flightNumber,
       ].some(v=>String(v||'').toLocaleLowerCase().includes(query)));
     });
   },[orders,search,status,fromDate,toDate]);
   return <div className="pmWorkspace">
     <aside className="pmSidebar">
-      <div className="pmSidebarCaption">{t.navTitle}</div>
+      <div className="pmSidebarBrand"><span className="pmBrandMark" aria-hidden="true"><i/><i/></span><div><strong>DocTra</strong><small>Prime-Transfer</small></div></div>
       <nav className="pmTabs" aria-label={t.title}>
         {CRM_TABS.map(k=><button type="button" key={k} aria-current={tab===k?'page':undefined} className={tab===k?'active':''} onClick={()=>setTab(k)}><Icon name={k}/><span>{t[k]}</span></button>)}
       </nav>
-      <div className="pmSidebarFoot"><Icon name="briefcase"/><span>{t.subtitle}</span></div>
+      <Link className="pmSidebarFoot" to="/settings"><Icon name="chevron"/><span>{t.exit}</span></Link>
     </aside>
     <div className="pmContent">
-      <div className="pmToolbar">
-        <div><h2>{t[tab]}</h2><p>{t[tab+'Desc']}</p></div>
-        <button className="pmRefresh" type="button" onClick={()=>dashboard.refetch()} title={t.refresh} aria-label={t.refresh} disabled={dashboard.isFetching}><Icon name="refresh"/></button>
+      <div className={"pmToolbar pmToolbar--"+tab+(mobileFilters?" pmToolbar--filtersOpen":"")}>
+        <div><h2 className={tab==='overview'?'pmTitleOverview':''}>{tab==='overview'?<><span className="pmDesktopTitle">{t.title}</span><span className="pmMobileTitle">{t.overview}</span></>:t[tab]}</h2></div>
+        <div className="pmToolbarControls">{tab==='overview'&&<button type="button" className="pmFilterToggle" aria-label={t.filters} aria-expanded={mobileFilters} onClick={()=>setMobileFilters(v=>!v)}><Icon name="filter"/></button>}{tab==='overview'&&<><PeriodPicker orders={orders} value={period} onChange={setPeriod} t={t} language={language}/><select className="pmOverviewStatus" aria-label={t.status} value={overviewStatus} onChange={e=>setOverviewStatus(e.target.value)}><option value="">{t.allOrders}</option>{['available','assigned','completed','canceled','untracked'].map(s=><option key={s} value={s}>{translate(t,s)}</option>)}</select></>}{tab==='finance'&&<PeriodPicker orders={orders} value={financePeriod} onChange={setFinancePeriod} t={t} language={language}/>}
+        <button className="pmRefresh" type="button" onClick={()=>dashboard.refetch()} title={t.refresh} aria-label={t.refresh} disabled={dashboard.isFetching}><Icon name="refresh"/></button></div>
       </div>
       {dashboard.isError ? <WorkspaceState icon={dashboard.error?.status===403?'shield':'alert'} title={dashboard.error?.status===403?t.denied:t.unavailable} description={dashboard.error?.status===403?t.deniedBody:t.errorBody} actionLabel={t.retry} onAction={()=>dashboard.refetch()} error/> : !data ? <WorkspaceState icon="refresh" title={t.loading} description={t.loadBody} loading/> : <>
     {data.hasMore&&<p className="pmDisclaimer" role="status">{t.more}</p>}
+    {tab==='overview'&&<Overview data={data} t={t} language={language} period={period} orderStatus={overviewStatus} onOpenOrder={id=>{clearFilters();setExpanded(id);setTab('orders');}} onOpenTab={key=>{if(key==='orders')clearFilters();if(key==='finance')setFinancePeriod(period);setTab(key);}} onFilterStatus={key=>{clearFilters();setStatus(key);if(period){setFromDate(period+'-01');const [y,m]=period.split('-').map(Number);setToDate(period+'-'+String(new Date(Date.UTC(y,m,0)).getUTCDate()).padStart(2,'0'));}setTab('orders');}}/>}
     {tab==='orders' && <>
       {(orders.length>0||hasFilters)&&<>
       <div className="pmFilters">
         <label className="pmSearch"><Icon name="search"/><input type="search" aria-label={t.search} placeholder={t.searchShort} value={search} onChange={e=>setSearch(e.target.value)}/></label>
-        <select aria-label={t.status} value={status} onChange={e=>setStatus(e.target.value)}><option value="">{t.all}</option>{[...new Set(orders.map(o=>o.status).filter(Boolean))].map(s=><option key={s} value={s}>{translate(t,s)}</option>)}</select>
+        <select aria-label={t.status} value={status} onChange={e=>setStatus(e.target.value)}><option value="">{t.all}</option><option value="active">{t.activeTrips}</option>{[...new Set([...orders.map(o=>o.status).filter(Boolean),...(['available','completed'].includes(status)?[status]:[])])].map(s=><option key={s} value={s}>{translate(t,s)}</option>)}</select>
         <label>{t.fromDate}<input type="date" value={fromDate} onChange={e=>setFromDate(e.target.value)}/></label>
         <label>{t.toDate}<input type="date" value={toDate} onChange={e=>setToDate(e.target.value)}/></label>
       </div>
       <div className="pmListTools"><p className="pmListCount">{t.orders} · {filtered.length} / {orders.length}</p>{hasFilters&&filtered.length>0&&<button className="pmClear" type="button" onClick={clearFilters}><Icon name="close"/>{t.reset}</button>}</div>
       </>}
-      <div className="pmList">{filtered.map(o=><OrderCard key={o.id} order={o} expanded={expanded===o.id} t={t} language={language} onToggle={()=>setExpanded(old=>old===o.id?null:o.id)} onEdit={setEditOrder} eligibleDrivers={data.eligibleDrivers} onAction={(order,action)=>setActionOrder({order,action})}/>)}</div>
+      <div className="pmList pmOrderList">{filtered.length>0&&<OrderListHeader t={t}/>} {filtered.map(o=><OrderCard key={o.id} order={o} expanded={expanded===o.id} t={t} language={language} onToggle={()=>setExpanded(old=>old===o.id?null:o.id)} onEdit={setEditOrder} eligibleDrivers={data.eligibleDrivers} onAction={(order,action)=>setActionOrder({order,action})}/>)}</div>
       {!filtered.length&&(hasFilters?<WorkspaceState icon="search" title={t.noMatches} description={t.noMatchesBody} actionLabel={t.reset} onAction={clearFilters}/>:<WorkspaceState icon="orders" title={t.ordersEmpty} description={t.ordersEmptyBody} actionLabel={t.refreshData} onAction={()=>dashboard.refetch()}/>)}
     </>}
-    {tab==='drivers'&&(data.drivers?.length?<><p className="pmDisclaimer"><Icon name="shield"/>{t.taxProfileNote}</p><div className="pmGrid pmDriverGrid">{data.drivers.map(d=><article className="pmPanel" key={d.id}><h3 className="pmDriverTitle"><span className="pmIconBox"><Icon name="drivers"/></span>{d.name || t.missing}</h3><DriverDetails driver={d} t={t} showTaxNote={false}/></article>)}</div></>:<WorkspaceState icon="drivers" title={t.driversEmpty} description={t.driversEmptyBody} actionLabel={t.refreshData} onAction={()=>dashboard.refetch()}/>)}
-    {tab==='finance'&&<Finance dashboard={data} t={t} language={language} onRefresh={()=>dashboard.refetch()}/>}
+    {tab==='drivers'&&(data.drivers?.length?<><div className="pmGrid pmDriverGrid">{data.drivers.map(d=><details className="pmPanel pmDriverCard" key={d.id}><summary><DriverIdentity driver={d} t={t} showPlate/><Icon name="chevron"/></summary><DriverDetails driver={d} t={t} showTaxNote={false}/></details>)}</div><Rules title={t.taxRules}>{t.taxProfileNote}</Rules></>:<WorkspaceState icon="drivers" title={t.driversEmpty} description={t.driversEmptyBody} actionLabel={t.refreshData} onAction={()=>dashboard.refetch()}/>)}
+    {tab==='finance'&&<Finance dashboard={data} period={financePeriod} t={t} language={language} onRefresh={()=>dashboard.refetch()}/>}
     {tab==='history'&&<div className="pmList">{(data.history || []).map(h=><HistoryEntry key={h.id} entry={h} dashboard={data} t={t} language={language}/>)}{!data.history?.length&&<WorkspaceState icon="history" title={t.historyEmpty} description={t.historyEmptyBody} actionLabel={t.refreshData} onAction={()=>dashboard.refetch()}/>}</div>}
     {actionOrder&&<ActionDialog key={actionOrder.order.id+actionOrder.action} {...actionOrder} eligibleDrivers={data.eligibleDrivers} t={t} onClose={()=>setActionOrder(null)} onSaved={()=>{setActionOrder(null);dashboard.refetch();}}/>}
     {editOrder&&<EditDialog key={editOrder.id} order={editOrder} t={t} language={language} onClose={()=>setEditOrder(null)} onSaved={()=>{setEditOrder(null);dashboard.refetch();}}/>}
@@ -362,9 +437,9 @@ export function PrimeManagerPage() {
   const {language}=useI18n();const t=primeManagerCopy(language);
   const access=usePrimeManagerAccessQuery(user?.id,{skip:!user?.id,refetchOnMountOrArgChange:true});
   const allowed=!!user?.id&&!access.isFetching&&!access.isError&&access.currentData?.allowed===true;
-  return <section className="pmPage">
+  return <section className={"pmPage"+(allowed?" pmPage--owner":"")}>
     <header className="pmHeader">
-      <div className="pmBrand"><span className="pmIconBox"><Icon name="briefcase"/></span><div><h1>Prime-Transfer</h1><p>{t.crmLabel}</p></div></div>
+      <div className="pmBrand"><span className="pmBrandMark" aria-hidden="true"><i/><i/></span><div><h1>DocTra</h1><p>Prime-Transfer</p></div></div>
       <span className="pmOwnerBadge">{t.subtitle}</span>
       <Link className="pmBack" to="/settings"><Icon name="chevron"/><span>{t.exit}</span></Link>
     </header>
