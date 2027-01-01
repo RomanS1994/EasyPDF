@@ -26,7 +26,6 @@ export function BusinessProfileForm() {
             <span>{t('auth.name')}</span>
             <input
               type="text"
-              placeholder={`Введіть ${t('auth.name').toLowerCase()} *`}
               value={form.driverName}
               onChange={event => updateField('driverName', event.target.value)}
             />
@@ -36,7 +35,6 @@ export function BusinessProfileForm() {
             <span>{t('auth.address')}</span>
             <input
               type="text"
-              placeholder={`Введіть ${t('auth.address').toLowerCase()} *`}
               value={form.driverAddress}
               onChange={event => updateField('driverAddress', event.target.value)}
             />
@@ -46,7 +44,6 @@ export function BusinessProfileForm() {
             <span>{t('auth.spz')}</span>
             <input
               type="text"
-              placeholder={`Введіть ${t('auth.spz').toLowerCase()} *`}
               value={form.driverSpz}
               onChange={event => updateField('driverSpz', event.target.value)}
             />
@@ -56,9 +53,17 @@ export function BusinessProfileForm() {
             <span>{t('auth.ico')}</span>
             <input
               type="text"
-              placeholder={`Введіть ${t('auth.ico').toLowerCase()} *`}
               value={form.driverIco}
               onChange={event => updateField('driverIco', event.target.value)}
+            />
+          </label>
+
+          <label className="businessProfileForm-field">
+            <span>{t('auth.dic')}</span>
+            <input
+              type="text"
+              value={form.driverDic}
+              onChange={event => updateField('driverDic', event.target.value)}
             />
           </label>
         </section>

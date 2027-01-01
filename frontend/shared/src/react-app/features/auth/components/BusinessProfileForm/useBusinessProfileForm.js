@@ -23,6 +23,7 @@ function buildInitialFormState(user) {
     driverAddress: driver.address || '',
     driverSpz: driver.spz || '',
     driverIco: driver.ico || '',
+    driverDic: driver.dic || driver.dicVat || '',
   };
 }
 
@@ -59,6 +60,7 @@ export function useBusinessProfileForm() {
           address: form.driverAddress,
           spz: form.driverSpz,
           ico: form.driverIco,
+          dic: form.driverDic,
         },
       }).unwrap();
 

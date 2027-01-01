@@ -180,7 +180,7 @@ export function StatsSalaryPanel({ orders, usage }) {
           <h3>{t('stats.salaryTitle')}</h3>
           <strong>{formatMoney(netSalary)} CZK</strong>
           <p>
-            {t('stats.mainPayout')} {monthCount} orders.
+            {t('stats.mainPayout')} {monthCount} {t('stats.ordersUnit')}.
           </p>
         </div>
 
