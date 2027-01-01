@@ -31,6 +31,32 @@ test('Actual confirmation identity overrides account defaults, including optiona
   assert.equal(driver.plate,'','an explicitly absent actual plate must not be substituted by an old profile plate');
 });
 
+test('driver directory includes owner accepting Prime jobs independently of offer eligibility',async()=>{
+  const ownerId='owner';
+  const owner={id:ownerId,name:'Owner Account',role:'admin',email:'owner@example.invalid',profile:{driver:{ico:'12345678'}}};
+  const other={id:'driver',name:'Eligible Driver',role:'user',profile:{}};
+  const makeOrder=(id,user,createdAt,driverName,vehicle,plate,status='accepted')=>({
+    id,source:'prime-transfer',createdByUserId:ownerId,userId:user.id,user,orderNumber:id,
+    createdAt:new Date(createdAt),updatedAt:new Date(createdAt),totalPrice:'100 EUR',
+    metadata:{primeTransfer:{bookingId:id},primeManagement:{assignedDriver:status==='accepted'?{driverName,vehicle,plate}:undefined,isTest:true}},
+    contractData:{customer:{name:'Test'}},
+    offers:[{status,acceptedByUserId:user.id,acceptedAt:new Date(createdAt)}]
+  });
+  const orders=[
+    makeOrder('older',owner,'2027-01-01T10:00:00Z','Old owner','Old vehicle','OLD'),
+    makeOrder('newer',owner,'2027-01-01T12:00:00Z','Actual Owner','Minivan','NEW'),
+    makeOrder('available',other,'2027-01-01T13:00:00Z','Unassigned','Van','OTHER','open'),
+    makeOrder('untrusted',other,'2027-01-01T14:00:00Z','Untrusted','Van','FORGED')
+  ];
+  const db={order:{findMany:async()=>orders},archivedOrder:{findMany:async()=>[]},user:{findMany:async()=>[other]},
+    primeTransferImport:{findMany:async()=>[{orderIds:['older','newer','available']}]},
+    auditLog:{findMany:async()=>[]},primeManagerSyncDelivery:{findMany:async()=>[]}};
+  const result=await dashboard(db,ownerId);
+  assert.deepEqual(result.drivers.map(d=>[d.id,d.name,d.vehicle,d.plate]),[[ownerId,'Actual Owner','Minivan','NEW']]);
+  assert.deepEqual(result.eligibleDrivers.map(d=>d.id),[other.id]);
+  assert.deepEqual(result.summary,[],'test trips must remain excluded from financial totals');
+});
+
 const local=process.env.DOCTRA_MANAGER_LOCAL_TEST_URL;
 test('real PostgreSQL Prime manager workflow: scope, acceptance, targeted reoffer, revision, correction, sync, completion and paid settlement',{skip:!local},async()=>{
   // The opt-in guard explicitly rejects arbitrary and production databases.
