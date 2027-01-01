@@ -214,3 +214,6 @@
     display: none;
   }
 }
+
+.availableOrderPriority{font-size:12px;font-weight:700;color:#0f5fd7}
+.availableOrderPrivacy{font-size:12px;color:var(--muted);margin:0;line-height:1.4}

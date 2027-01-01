@@ -1,3 +1,4 @@
+import { marketplaceManagerFilter } from '../../services/prime-marketplace.js';
 import { requireManager } from '../../auth/context.js';
 import { Prisma } from '@prisma/client';
 import {
@@ -169,6 +170,7 @@ export async function handleManagerUserDetail(request, response, userId) {
     prisma.order.findMany({
       where: {
         userId: target.id,
+        ...marketplaceManagerFilter(context.user.id),
       },
       select: ORDER_LIST_SELECT,
       orderBy: {

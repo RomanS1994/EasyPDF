@@ -322,6 +322,7 @@ model PushDevice {
 model PushDelivery {
   id          String   @id
   bookingId   String
+  marketplaceOnly Boolean @default(false)
   deviceId    String
   attempts    Int      @default(0)
   nextAttempt DateTime @default(now())

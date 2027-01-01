@@ -12,6 +12,7 @@ import {
 } from './flight-status-refresh.js';
 import { normalizeUserProfile } from './profiles.js';
 import { requireTeamFeatureAccess } from './team-access.js';
+import { PRIME_MARKETPLACE, marketplaceVisible, marketplaceQuery, publicMarketplaceOrder } from './prime-marketplace.js';
 import { normalizeText, nowIso } from '../validation/common.js';
 
 export const ORDER_OFFER_STATUS = {
@@ -522,6 +523,8 @@ export async function closeExpiredOrderOffers(client) {
 }
 
 export function sanitizeAvailableOrderOffer(offer, options = {}) {
+  const market = offer.targetType === PRIME_MARKETPLACE;
+  const isOriginator = market && offer.fromUserId === options.viewerId;
   return {
     id: offer.id,
     orderId: offer.orderId,
@@ -533,25 +536,24 @@ export function sanitizeAvailableOrderOffer(offer, options = {}) {
     expiresAt: toIsoString(offer.expiresAt),
     createdAt: toIsoString(offer.createdAt),
     updatedAt: toIsoString(offer.updatedAt),
-    fromUser: sanitizeBasicUser(offer.fromUser),
-    createdByUser: sanitizeBasicUser(offer.createdByUser),
-    order: sanitizeOrderRecord(offer.order, options),
+    fromUser: market && !isOriginator ? {name:'Prime-Transfer'} : sanitizeBasicUser(offer.fromUser),
+    createdByUser: market && !isOriginator ? {name:'Prime-Transfer'} : sanitizeBasicUser(offer.createdByUser),
+    ...(market ? { priorityUntil: new Date(new Date(offer.createdAt).getTime()+30000).toISOString(), isOriginator } : {}),
+    order: market && !isOriginator ? publicMarketplaceOrder(offer.order) : sanitizeOrderRecord(offer.order, options),
   };
 }
 
-export async function listAvailableOrderOffers(client, user) {
+export async function listAvailableOrderOffers(client, user, {now=new Date()}={}) {
   await closeExpiredOrderOffers(client);
   const userId = typeof user === 'string' ? user : user?.id;
 
   const offers = await client.orderOffer.findMany({
     where: {
       status: ORDER_OFFER_STATUS.OPEN,
-      targets: {
-        some: {
-          userId,
-          status: ORDER_OFFER_TARGET_STATUS.PENDING,
-        },
-      },
+      OR: [
+        { targetType: { not: PRIME_MARKETPLACE }, targets: { some: { userId, status: ORDER_OFFER_TARGET_STATUS.PENDING } } },
+        marketplaceQuery(typeof user==='string'?{id:user}:user, now),
+      ],
     },
     include: {
       fromUser: {
@@ -571,7 +573,7 @@ export async function listAvailableOrderOffers(client, user) {
 
   const refreshedOrders = await refreshFlightStatusesForOrders(
     client,
-    offers.map(offer => offer.order),
+    offers.filter(offer => offer.targetType !== PRIME_MARKETPLACE || offer.fromUserId===userId).map(offer => offer.order),
     {
       enabled: hasFlightStatusAccess(user),
     }
@@ -584,15 +586,15 @@ export async function listAvailableOrderOffers(client, user) {
         ...offer,
         order: refreshedOrdersById.get(offer.order.id) || offer.order,
       },
-      getOrderSanitizeOptions(user)
+      {...getOrderSanitizeOptions(user), viewerId:userId}
     )
   );
 }
 
-export async function acceptOrderOffer(client, { actor, orderId, offerId }) {
+export async function acceptOrderOffer(client, { actor, orderId, offerId, now }) {
   await closeExpiredOrderOffers(client);
 
-  const acceptedAt = new Date(nowIso());
+  const acceptedAt = now || new Date(nowIso());
   const offer = await client.orderOffer.findFirst({
     where: {
       id: offerId,
@@ -616,7 +618,9 @@ export async function acceptOrderOffer(client, { actor, orderId, offerId }) {
   }
 
   const target = offer.targets[0];
-  if (!target || target.status !== ORDER_OFFER_TARGET_STATUS.PENDING) {
+  const market = offer.targetType===PRIME_MARKETPLACE;
+  if (market ? (!marketplaceVisible(offer, actor, acceptedAt) || (target && target.status!==ORDER_OFFER_TARGET_STATUS.PENDING))
+     : (!target || target.status!==ORDER_OFFER_TARGET_STATUS.PENDING)) {
     throw new Error('Order offer is not available to this driver');
   }
 
@@ -637,6 +641,11 @@ export async function acceptOrderOffer(client, { actor, orderId, offerId }) {
     throw new Error('Order offer is no longer available');
   }
 
+  if(market){
+    const currentTarget=await client.orderOfferTarget.findUnique({where:{offerId_userId:{offerId:offer.id,userId:actor.id}}});
+    if(currentTarget&&currentTarget.status!==ORDER_OFFER_TARGET_STATUS.PENDING)throw new Error('Order offer is not available to this driver');
+    if(!currentTarget)await client.orderOfferTarget.create({data:{id:randomUUID(),offerId:offer.id,userId:actor.id,status:ORDER_OFFER_TARGET_STATUS.PENDING,createdAt:acceptedAt}});
+  }
   await client.orderOfferTarget.updateMany({
     where: {
       offerId: offer.id,
@@ -697,10 +706,10 @@ export async function acceptOrderOffer(client, { actor, orderId, offerId }) {
   return sanitizeOrderRecord(refreshedOrder, getOrderSanitizeOptions(actor));
 }
 
-export async function skipOrderOffer(client, { actor, orderId, offerId }) {
+export async function skipOrderOffer(client, { actor, orderId, offerId, now }) {
   await closeExpiredOrderOffers(client);
 
-  const skippedAt = new Date(nowIso());
+  const skippedAt = now || new Date(nowIso());
   const offer = await client.orderOffer.findFirst({
     where: {
       id: offerId,
@@ -717,7 +726,9 @@ export async function skipOrderOffer(client, { actor, orderId, offerId }) {
   }
 
   const target = offer.targets.find(item => item.userId === actor.id);
-  if (!target || target.status !== ORDER_OFFER_TARGET_STATUS.PENDING) {
+  const market = offer.targetType===PRIME_MARKETPLACE;
+  if (market ? (!marketplaceVisible(offer,actor,skippedAt)||(target&&target.status!==ORDER_OFFER_TARGET_STATUS.PENDING))
+     : (!target||target.status!==ORDER_OFFER_TARGET_STATUS.PENDING)) {
     throw new Error('Order offer is not available to this driver');
   }
 
@@ -735,6 +746,11 @@ export async function skipOrderOffer(client, { actor, orderId, offerId }) {
     throw new Error('Order offer is no longer available');
   }
 
+  if(market){
+    const currentTarget=await client.orderOfferTarget.findUnique({where:{offerId_userId:{offerId:offer.id,userId:actor.id}}});
+    if(currentTarget&&currentTarget.status!==ORDER_OFFER_TARGET_STATUS.PENDING)throw new Error('Order offer is not available to this driver');
+    if(!currentTarget)await client.orderOfferTarget.create({data:{id:randomUUID(),offerId:offer.id,userId:actor.id,status:ORDER_OFFER_TARGET_STATUS.PENDING,createdAt:skippedAt}});
+  }
   const skipped = await client.orderOfferTarget.updateMany({
     where: {
       offerId: offer.id,
@@ -757,7 +773,7 @@ export async function skipOrderOffer(client, { actor, orderId, offerId }) {
       status: ORDER_OFFER_TARGET_STATUS.PENDING,
     },
   });
-  const shouldReturn = offer.targetType === 'driver' || remainingPending === 0;
+  const shouldReturn = !market && (offer.targetType === 'driver' || remainingPending === 0);
 
   if (shouldReturn) {
     await client.orderOfferTarget.updateMany({
