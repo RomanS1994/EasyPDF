@@ -1,5 +1,6 @@
 import { randomUUID, createHash, ECDH } from 'node:crypto';
 import webpush from 'web-push';
+import { PRIME_PRIORITY_MS, marketplaceIsOpenForUser } from './prime-marketplace.js';
 
 const HASH = str => createHash('sha256').update(str).digest('hex');
 const langs = new Set(['uk','en','cs']);
@@ -46,14 +47,15 @@ export async function updatePushPreferences(db,sessionId,id,body) {
     return tx.pushDevice.findFirst({where:{id,sessionId},select:{id:true,orderNotifications:true,silent:true}});
   });
 }
-export async function enqueuePrimePush(tx, ownerId, bookingId) {
-  const devices=await tx.pushDevice.findMany({where:{orderNotifications:true,session:{userId:ownerId,expiresAt:{gt:new Date()},user:{deletedAt:null}}},select:{id:true}});
-  if(devices.length) await tx.pushDelivery.createMany({data:devices.map(({id})=>({id:randomUUID(),bookingId,deviceId:id})),skipDuplicates:true});
+export async function enqueuePrimePush(tx, ownerId, bookingId, publishedAt=null) {
+  const sessionScope=publishedAt?{OR:[{userId:ownerId},{user:{role:{in:['user','manager']}}}]}:{userId:ownerId};
+  const devices=await tx.pushDevice.findMany({where:{orderNotifications:true,session:{...sessionScope,expiresAt:{gt:new Date()},user:{deletedAt:null}}},select:{id:true,session:{select:{userId:true}}}});
+  if(devices.length) await tx.pushDelivery.createMany({data:devices.map(({id,session})=>({id:randomUUID(),bookingId,deviceId:id,...(publishedAt?{marketplaceOnly:true,nextAttempt:new Date(publishedAt.getTime()+(session.userId===ownerId?0:PRIME_PRIORITY_MS))}:{})})),skipDuplicates:true});
   return devices.length;
 }
 export function pushPayload(language,bookingId,test=false,silent=false) {
-  const body=test?{uk:'Сповіщення працюють.',en:'Notifications are working.',cs:'Oznámení fungují.'}:{uk:'Нове замовлення з Prime-Transfer. Відкрий DocTra.',en:'New Prime-Transfer booking. Open DocTra.',cs:'Nová objednávka z Prime-Transfer. Otevřete DocTra.'};
-  return JSON.stringify({title:'DocTra',body:body[language]||body.uk,tag:test?'doctra-test-'+randomUUID():'prime-'+bookingId,url:test?'/settings/notifications':'/orders',...(silent?{silent:true}:{})});
+  const body=test?{uk:'Сповіщення працюють.',en:'Notifications are working.',cs:'Oznámení fungují.'}:{uk:'Нове замовлення Prime-Transfer у «Доступних».',en:'New Prime-Transfer booking is available.',cs:'Nová objednávka Prime-Transfer je dostupná.'};
+  return JSON.stringify({title:'DocTra',body:body[language]||body.uk,tag:test?'doctra-test-'+randomUUID():'prime-'+bookingId,url:test?'/settings/notifications':'/available-orders',...(silent?{silent:true}:{})});
 }
 export async function deliverToDevice(device, payload, config=pushConfig(), send=webpush.sendNotification) {
   if(!config) throw new Error('Push not configured');
@@ -67,21 +69,23 @@ export async function drainPushQueue(db, {send=deliverToDevice, now=new Date(),l
   const eligible={sentAt:null,failedAt:null,nextAttempt:{lte:now},createdAt:{gte:cutoff},OR:[{leaseUntil:null},{leaseUntil:{lte:now}}]};
   await db.pushDelivery.updateMany({where:{sentAt:null,failedAt:null,createdAt:{lt:cutoff}},data:{failedAt:now}});
   const jobs=await db.pushDelivery.findMany({where:eligible,orderBy:{nextAttempt:'asc'},take:limit,select:{id:true}});
-  for(const {id} of jobs) {
-    const claim=await db.pushDelivery.updateMany({where:{id,...eligible},data:{leaseUntil:new Date(now.getTime()+60000),attempts:{increment:1}}});
-    if(!claim.count) continue;
-    const job=await db.pushDelivery.findUnique({where:{id},include:{device:{include:{session:{include:{user:{select:{deletedAt:true}}}}}}}});
-    if(!job) continue;
+  for(let offset=0;offset<jobs.length;offset+=5) await Promise.all(jobs.slice(offset,offset+5).map(async ({id})=>{
+    const claim=await db.pushDelivery.updateMany({where:{id,...eligible},data:{leaseUntil:new Date(Date.now()+60000),attempts:{increment:1}}});
+    if(!claim.count) return;
+    const job=await db.pushDelivery.findUnique({where:{id},include:{device:{include:{session:{include:{user:{select:{id:true,role:true,deletedAt:true}}}}}}}});
+    if(!job) return;
     const device=job.device;
     if(device.session.expiresAt<=new Date()||device.session.user.deletedAt) {
       await db.pushDevice.deleteMany({where:{id:device.id,sessionId:device.sessionId}});
-      continue;
+      return;
     }
     if(!device.orderNotifications){
       await db.pushDelivery.updateMany({where:{id},data:{failedAt:new Date(),leaseUntil:null}});
-      continue;
+      return;
     }
     try {
+      const available=job.marketplaceOnly?await marketplaceIsOpenForUser(db,job.bookingId,device.session.user,now):true;
+      if(!available){await db.pushDelivery.updateMany({where:{id},data:{failedAt:new Date(),leaseUntil:null}});return;}
       await send(device,pushPayload(device.language,job.bookingId,false,device.silent));
       await db.pushDelivery.updateMany({where:{id},data:{sentAt:new Date(),leaseUntil:null}});
     } catch(err) {
@@ -95,13 +99,13 @@ export async function drainPushQueue(db, {send=deliverToDevice, now=new Date(),l
         console.warn('DocTra push delivery failed',Number.isFinite(status)?status:'network',terminal?'terminal':'retry');
       }
     }
-  }
+  }));
   return jobs.length;
 }
 let running=false;
 export async function runPushQueue(db) {
   if (running||!pushConfig()) return;
   running=true;
-  try { await drainPushQueue(db); } catch { console.warn('DocTra push queue unavailable'); }
+  try { for(let batch=0;batch<10;batch++){const n=await drainPushQueue(db);if(n<20)break;} } catch { console.warn('DocTra push queue unavailable'); }
   finally { running=false; }
 }

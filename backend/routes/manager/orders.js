@@ -1,3 +1,4 @@
+import { hasOpenMarketplaceOrder,marketplaceManagerFilter } from '../../services/prime-marketplace.js';
 import { requireManager } from '../../auth/context.js';
 import {
   ARCHIVED_ORDER_LIST_WITH_OWNER_SELECT,
@@ -57,11 +58,7 @@ export async function handleManagerOrders(request, response, url) {
   const state = normalizeOrderCollectionState(url.searchParams.get('state'));
   const { skip, limit } = normalizePaginationParams(url.searchParams);
   const { model, select } = getOrderCollectionConfig(state);
-  const baseWhere = userId
-    ? {
-        userId,
-      }
-    : undefined;
+  const baseWhere = { ...(userId ? {userId} : {}), ...(state==='active'?marketplaceManagerFilter(context.user.id):{}) };
 
   const [candidateOrders, totalCount] = await Promise.all([
     model.findMany({
@@ -139,6 +136,7 @@ export async function handleManagerOrderDetail(request, response, orderId, url) 
     });
 
     if (activeOrder) {
+      if(activeOrder.userId!==context.user.id&&await hasOpenMarketplaceOrder(prisma,activeOrder.id))return null;
       return activeOrder;
     }
 

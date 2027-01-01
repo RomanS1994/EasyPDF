@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { RequestLoader, RequestLoadingState } from '@shared/app/components/RequestLoader/RequestLoader.jsx';
 import { SvgIcon } from '@shared/app/components/SvgIcon/SvgIcon.jsx';
@@ -10,6 +10,7 @@ import {
   useGetAvailableOrdersQuery,
   useSkipOrderOfferMutation,
 } from '../../features/orders/ordersApi.js';
+import { OrderChildSeats } from '../../features/orders/components/OrderChildSeats/OrderChildSeats.jsx';
 import { formatDateTime, getOrderTripTime } from '../HistoryPage/historyUtils.js';
 import './AvailableOrdersPage.css';
 
@@ -47,9 +48,20 @@ function AvailableOrderCard({
   t,
 }) {
   const summary = getOfferOrderSummary(offer, t);
+  const marketplace=offer.targetType==='prime-marketplace';
+  const carNames={'standart':'Standard',standard:'Standard',comfort:'Comfort',minivan:'Minivan',premium:'Premium','premium-minivan':'Premium Minivan'};
+  const vehicles=(offer.order?.vehicleTypes||offer.order?.metadata?.primeTransfer?.cars||[]).map(car=>`${carNames[car.type]||car.type} ×${car.count}`).filter(Boolean).join(' · ');
+  const passengers=Number(offer.order?.contractData?.passengers)||0;
+  const luggage=Number(offer.order?.contractData?.trip?.luggageUnits||offer.order?.trip?.luggageUnits)||0;
   const isCurrentAccept = actionState.offerId === offer.id && actionState.action === 'accept';
   const isCurrentSkip = actionState.offerId === offer.id && actionState.action === 'skip';
   const isBusy = isAccepting || isSkipping;
+  const [seconds,setSeconds]=useState(0);
+  useEffect(()=>{
+    if(!offer.isOriginator||!offer.priorityUntil)return;
+    const update=()=>setSeconds(Math.max(0,Math.ceil((Date.parse(offer.priorityUntil)-Date.now())/1000)));
+    update();const tick=setInterval(update,1000);return()=>clearInterval(tick);
+  },[offer.isOriginator,offer.priorityUntil]);
 
   return (
     <article className="availableOrderCard">
@@ -60,6 +72,7 @@ function AvailableOrderCard({
         <div className="availableOrderCard-titleBlock">
           <span>{summary.orderNumber}</span>
           <strong>{summary.customerName}</strong>
+          {offer.targetType==='prime-marketplace'&&offer.isOriginator&&seconds>0?<span className="availableOrderPriority">{t('availableOrders.priority',{seconds})}</span>:null}
         </div>
       </header>
 
@@ -84,6 +97,8 @@ function AvailableOrderCard({
           <dt>{t('contract.amountDue')}</dt>
           <dd>{summary.totalPrice}</dd>
         </div>
+        {marketplace&&vehicles?<div><dt>{t('availableOrders.vehicle')}</dt><dd>{vehicles}</dd></div>:null}
+        {marketplace?<div><dt>{t('contract.passengers')} / {t('contract.luggageUnits')}</dt><dd>{passengers} / {luggage}</dd></div>:null}
         <div>
           <dt>{t('availableOrders.sentBy')}</dt>
           <dd>{summary.sender}</dd>
@@ -94,6 +109,8 @@ function AvailableOrderCard({
         </div>
       </dl>
 
+      {offer.targetType==='prime-marketplace'?<OrderChildSeats order={offer.order}/>:null}
+      {offer.targetType==='prime-marketplace'&&!offer.isOriginator?<p className="availableOrderPrivacy">{t('availableOrders.contactAfterAccept')}</p>:null}
       <div className="availableOrderActions">
         <button
           className="availableOrderButton availableOrderButton--accept"
@@ -132,7 +149,15 @@ function AvailableOrderCard({
 
 export function AvailableOrdersPage() {
   const { t } = useI18n();
-  const { data, isError, isLoading } = useGetAvailableOrdersQuery();
+  const { data, isError, isLoading, refetch } = useGetAvailableOrdersQuery(undefined,{refetchOnMountOrArgChange:true});
+  useEffect(()=>{
+    const refresh=()=>{if(document.visibilityState==='visible')void refetch();};
+    const message=event=>{if(event.data?.type==='doctra:available-orders')refresh();};
+    const timer=setInterval(refresh,10000);
+    document.addEventListener('visibilitychange',refresh);
+    navigator.serviceWorker?.addEventListener('message',message);
+    return()=>{clearInterval(timer);document.removeEventListener('visibilitychange',refresh);navigator.serviceWorker?.removeEventListener('message',message);};
+  },[refetch]);
   const [acceptOffer, { isLoading: isAccepting }] = useAcceptOrderOfferMutation();
   const [skipOffer, { isLoading: isSkipping }] = useSkipOrderOfferMutation();
   const [actionState, setActionState] = useState({ offerId: '', action: '' });

@@ -920,6 +920,9 @@ export const messages = {
       passengers: '{count} пасажири',
     },
     availableOrders: {
+      priority: 'Пріоритет: {seconds} с',
+      vehicle: 'Клас авто',
+      contactAfterAccept: 'Точна адреса та контакти клієнта відкриються після прийняття.',
       empty: 'Поки що немає доступних замовлень.',
       sentBy: 'Надіслав',
       accept: 'Прийняти',
@@ -2115,6 +2118,9 @@ export const messages = {
       passengers: '{count} passengers',
     },
     availableOrders: {
+      priority: 'Priority: {seconds} sec',
+      vehicle: 'Vehicle class',
+      contactAfterAccept: 'Exact address and customer contact are available after accepting.',
       empty: 'There are no available orders yet.',
       sentBy: 'Sent by',
       accept: 'Accept',
@@ -3314,6 +3320,9 @@ export const messages = {
       passengers: '{count} cestující',
     },
     availableOrders: {
+      priority: 'Přednost: {seconds} s',
+      vehicle: 'Třída vozidla',
+      contactAfterAccept: 'Přesná adresa a kontakt zákazníka se zobrazí po přijetí.',
       empty: 'Zatím nejsou žádné dostupné objednávky.',
       sentBy: 'Odeslal',
       accept: 'Přijmout',

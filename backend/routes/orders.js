@@ -1,3 +1,4 @@
+import { hasOpenMarketplaceOrder } from '../services/prime-marketplace.js';
 import { Prisma } from '@prisma/client';
 
 import { getAuthContext, hasManagerAccess } from '../auth/context.js';
@@ -301,7 +302,7 @@ async function handleUpdateOrder(request, response, orderId) {
       const isOwner = order.userId === context.user.id;
       const isManager = hasManagerAccess(context.user.role);
 
-      if (!isOwner && !isManager) {
+      if (!isOwner && (!isManager || await hasOpenMarketplaceOrder(tx,orderId))) {
         throw new Error('You do not have access to this order');
       }
 
@@ -411,7 +412,7 @@ async function handleDeleteOrder(request, response, orderId) {
       const isOwner = order.userId === context.user.id;
       const isManager = hasManagerAccess(context.user.role);
 
-      if (!isOwner && !isManager) {
+      if (!isOwner && (!isManager || await hasOpenMarketplaceOrder(tx,orderId))) {
         throw new Error('You do not have access to this order');
       }
 
@@ -490,6 +491,9 @@ async function handleAssignDriver(request, response, orderId) {
 
       if (!hasManagerAccess(context.user.role)) {
         throw new Error('Manager access is required to transfer this order');
+      }
+      if (await hasOpenMarketplaceOrder(tx,orderId)) {
+        throw new Error('Accept the available booking before assigning a driver');
       }
 
       const targetUser = await tx.user.findUnique({
@@ -590,10 +594,11 @@ async function handleCreateOrderOffer(request, response, orderId) {
       const isOwner = order.userId === context.user.id;
       const isManager = hasManagerAccess(context.user.role);
 
-      if (!isOwner && !isManager) {
+      if (!isOwner && (!isManager || await hasOpenMarketplaceOrder(tx,orderId))) {
         throw new Error('You do not have access to this order');
       }
 
+      if (await hasOpenMarketplaceOrder(tx,orderId)) throw new Error('Accept the available booking before dispatching it');
       return createOrderOffer(tx, {
         actor: context.user,
         order,
@@ -749,7 +754,7 @@ export async function handleOrderRoutes(request, response, { pathName, url }) {
     const isOwner = order.userId === context.user.id;
     const isManager = hasManagerAccess(context.user.role);
 
-    if (!isOwner && !isManager) {
+    if (!isOwner && (!isManager || await hasOpenMarketplaceOrder(prisma,orderId))) {
       sendError(response, 403, 'You do not have access to this order');
       return true;
     }

@@ -1,0 +1,65 @@
+import {randomUUID} from 'node:crypto';
+
+export const PRIME_MARKETPLACE = 'prime-marketplace';
+export const PRIME_PRIORITY_MS = 30_000;
+
+export function eligibleMarketplaceDriver(user) {
+  return !!user?.id && !user.deletedAt && ['user','manager'].includes(user.role);
+}
+export function marketplaceVisible(offer,user,now=new Date()) {
+  if(!offer||offer.targetType!==PRIME_MARKETPLACE||offer.status!=='open'||!user?.id||user.deletedAt) return false;
+  if(offer.expiresAt&&new Date(offer.expiresAt)<=now)return false;
+  if(offer.fromUserId===user.id)return true;
+  return eligibleMarketplaceDriver(user)&&now.getTime()>=new Date(offer.createdAt).getTime()+PRIME_PRIORITY_MS;
+}
+export function marketplaceQuery(user,now=new Date()) {
+  return {
+    targetType:PRIME_MARKETPLACE,
+    OR:[{fromUserId:user.id},...(eligibleMarketplaceDriver(user)?[{createdAt:{lte:new Date(now.getTime()-PRIME_PRIORITY_MS)}}]:[])],
+    NOT:{targets:{some:{userId:user.id,status:{not:'pending'}}}},
+  };
+}
+export async function publishPrimeMarketplace(tx,ownerId,orderIds,createdAt=new Date()) {
+  // One independently claimable offer per transfer leg. Keep unclaimed orders
+  // open in Available even if every current driver skips; never return into My Orders.
+  if(!orderIds.length)return;
+  await tx.orderOffer.createMany({data:orderIds.map(orderId=>({
+    id:randomUUID(),orderId,fromUserId:ownerId,createdByUserId:ownerId,
+    targetType:PRIME_MARKETPLACE,status:'open',expiresAt:null,createdAt,updatedAt:createdAt,
+  }))});
+}
+export async function marketplaceIsOpenForUser(db,bookingId,user,now=new Date()) {
+  const receipt=await db.primeTransferImport.findUnique({where:{id:'prime-transfer:'+bookingId},select:{orderIds:true}});
+  if(!receipt||!Array.isArray(receipt.orderIds))return false;
+  const offers=await db.orderOffer.findMany({where:{orderId:{in:receipt.orderIds},targetType:PRIME_MARKETPLACE},include:{targets:{where:{userId:user.id},select:{status:true}}}});
+  if(!offers.length)return false;
+  return offers.some(offer=>marketplaceVisible(offer,user,now)&&!offer.targets.some(target=>target.status!=='pending'));
+}
+export async function hasOpenMarketplaceOrder(db,orderId) {
+  return !!(await db.orderOffer.findFirst({where:{orderId,targetType:PRIME_MARKETPLACE,status:'open'},select:{id:true}}));
+}
+export function marketplaceManagerFilter(userId) {
+  // A pre-claim marketplace booking is operationally visible only in Available.
+  // Its originating owner may review it as manager; other managers do not receive full records.
+  return {OR:[{userId},{offers:{none:{targetType:PRIME_MARKETPLACE,status:'open'}}}]};
+}
+function locationArea(value) {
+  const full=typeof value==='string'?value:value?.address||value?.name||'';
+  const parts=String(full).split(',').map(p=>p.trim()).filter(Boolean);
+  // Avoid exposing a private pickup house number before assignment.
+  if(parts.length>=2) return parts.slice(1).join(', ');
+  return String(full).replace(/\b\d+[\w/.-]*\b/g,'').replace(/\s+/g,' ').trim()||'-';
+}
+export function publicMarketplaceOrder(order) {
+  const contract=order.contractData||{},trip=contract.trip||order.trip||{};
+  const seats=trip.childSeats;
+  const quantity=v=>Number.isSafeInteger(Number(v))&&Number(v)>0?Number(v):0;
+  const childSeats=seats&&typeof seats==='object'?{...(typeof seats.enabled==='boolean'?{enabled:seats.enabled}:{}),infant:quantity(seats.infant),child:quantity(seats.child),booster:quantity(seats.booster)}:null;
+  // Whitelist only operational preview fields. The accepting driver receives
+  // the complete authorized order afterwards; no customer contacts, notes or PDF here.
+  const safeTrip={from:locationArea(trip.from),to:locationArea(trip.to),time:trip.time||order.trip?.time||'',...(childSeats?{childSeats}:{}),luggageUnits:quantity(trip.luggageUnits||contract.luggageUnits)};
+  return {id:order.id,orderNumber:order.orderNumber,status:order.status,source:'prime-transfer',
+    customer:{name:'Prime-Transfer'},trip:safeTrip,totalPrice:order.totalPrice||contract.totalPrice||'',
+    contractData:{trip:safeTrip,passengers:quantity(contract.passengers),totalPrice:order.totalPrice||contract.totalPrice||''},
+    vehicleTypes:Array.isArray(order.metadata?.primeTransfer?.cars)?order.metadata.primeTransfer.cars.map(car=>({type:String(car.type||'').slice(0,80),count:quantity(car.count)})):[]};
+}
