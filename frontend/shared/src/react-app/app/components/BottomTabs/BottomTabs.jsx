@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 
+import {useAvailableOrderCount} from '../../api/availableOrderCount.js';
 import { useI18n } from '../../i18n/useI18n.js';
 import { SvgIcon } from '../SvgIcon/SvgIcon.jsx';
 import { selectUser } from '../../../features/auth/authSlice.js';
@@ -19,6 +20,7 @@ export function BottomTabs() {
   const navigate = useNavigate();
   const user = useSelector(selectUser);
   const [isGuardOpen, setIsGuardOpen] = useState(false);
+  const availableCount=useAvailableOrderCount({watch:true});
 
   const driver = user?.profile?.driver || user?.driver || {};
   const isSchedulePath =
@@ -83,9 +85,11 @@ export function BottomTabs() {
           isActive: linkProps.isActive || isSchedulePath,
         })}
         to="/history"
+        aria-label={availableCount?`${t('app.schedule')} · ${t('history.available')}: ${availableCount}`:undefined}
       >
-        <span className="bottomTab-icon" aria-hidden="true">
+        <span className="bottomTab-icon bottomTab-scheduleIcon" aria-hidden="true">
           <SvgIcon name="history" />
+          {availableCount>0?<span className="bottomTab-availableBadge">{availableCount>99?'99+':availableCount}</span>:null}
         </span>
         <span className="bottomTab-label">{t('app.schedule')}</span>
       </NavLink>

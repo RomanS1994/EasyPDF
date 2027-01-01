@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createECDH,randomBytes} from 'node:crypto';
 import {publishPrimeMarketplace,marketplaceVisible,publicMarketplaceOrder,PRIME_PRIORITY_MS,PRIME_MARKETPLACE,marketplaceManagerFilter} from './prime-marketplace.js';
-import {acceptOrderOffer,listAvailableOrderOffers,skipOrderOffer} from './order-dispatch.js';
+import {acceptOrderOffer,countAvailableOrderOffers,listAvailableOrderOffers,skipOrderOffer} from './order-dispatch.js';
 import {normalizePrimeBooking,importPrimeBooking} from './prime-transfer-import.js';
 import {enqueuePrimePush,drainPushQueue,registerDevice,normalizeSubscription} from './push.js';
 
@@ -55,6 +55,11 @@ test('real PostgreSQL marketplace: delayed visibility/push, no premature claim, 
     const {t0}=first;
     const before=new Date(t0.getTime()+29999),after=new Date(t0.getTime()+30000);
     const initial=await listAvailableOrderOffers(db,owner,{now:t0});
+    assert.equal(await countAvailableOrderOffers(db,owner,{now:t0}),1);
+    assert.equal(await countAvailableOrderOffers(db,a,{now:before}),0);
+    assert.equal(await countAvailableOrderOffers(db,a,{now:after}),1);
+    assert.equal(await countAvailableOrderOffers(db,b,{now:after}),1);
+    assert.equal(await countAvailableOrderOffers(db,users['market-admin'],{now:after}),0);
     assert.equal(initial.length,1);const offer=initial[0];
     assert.equal(await db.order.count({where:{userId:owner.id,offers:{none:{status:'open'}}}}),0);
     assert.equal((await listAvailableOrderOffers(db,a,{now:before})).length,0);
@@ -87,6 +92,8 @@ test('real PostgreSQL marketplace: delayed visibility/push, no premature claim, 
     const claimed=await db.order.findUnique({where:{id:available.orderId}});
     assert.ok([a.id,b.id].includes(claimed.userId));
     assert.equal((await listAvailableOrderOffers(db,a,{now:secondAfter})).length,0);
+    assert.equal(await countAvailableOrderOffers(db,a,{now:secondAfter}),0);
+    assert.equal(await countAvailableOrderOffers(db,b,{now:secondAfter}),0);
     assert.equal((await listAvailableOrderOffers(db,b,{now:secondAfter})).length,0);
     // Third: all currently visible drivers may skip; it remains open and does not become an owner order.
     const third=await publish('333333333333333333333333'),thirdAfter=new Date(third.t0.getTime()+30000);
@@ -96,11 +103,25 @@ test('real PostgreSQL marketplace: delayed visibility/push, no premature claim, 
     assert.equal(await db.order.count({where:{id:thirdOffer.orderId,userId:owner.id,offers:{none:{status:'open'}}}}),0);
     const newcomer=await db.user.create({data:{id:'market-new',role:'user',name:'New',email:'market-new@example.invalid',passwordHash:'not-real',profile:{}}});
     assert.equal((await listAvailableOrderOffers(db,newcomer,{now:thirdAfter})).length,1);
+    assert.equal(await countAvailableOrderOffers(db,newcomer,{now:thirdAfter}),1);
+    assert.equal(await countAvailableOrderOffers(db,a,{now:thirdAfter}),0);
+    assert.equal(await countAvailableOrderOffers(db,owner,{now:thirdAfter}),0);
     // Deleting an offer/order before its public phase must never enqueue phantom pushes.
     const deleted=await publish('444444444444444444444444');
     await db.order.delete({where:{id:deleted.orderIds[0]}});
     let phantom=0;
     await drainPushQueue(db,{send:async()=>{phantom++},now:new Date(deleted.t0.getTime()+30000)});
     assert.equal(phantom,0);
+    // Normal shared offers and their expiry must agree with the list, too.
+    const now=new Date();
+    const manual=await db.orderOffer.create({data:{id:'manual-count',orderId:claimed.id,fromUserId:owner.id,targetType:'driver',status:'open',expiresAt:new Date(now.getTime()+60000),targets:{create:{id:'manual-count-target',userId:a.id,status:'pending'}}}});
+    assert.equal(await countAvailableOrderOffers(db,a,{now}),1);
+    assert.equal(await countAvailableOrderOffers(db,b,{now}),0);
+    assert.equal((await listAvailableOrderOffers(db,a,{now})).length,1);
+    assert.equal(await countAvailableOrderOffers(db,a,{now:new Date(now.getTime()+60000)}),0);
+    // Count must not mutate expired rows; the full order workflow handles expiry.
+    assert.equal((await db.orderOffer.findUnique({where:{id:manual.id}})).status,'open');
+    await db.orderOfferTarget.update({where:{id:'manual-count-target'},data:{status:'skipped'}});
+    assert.equal(await countAvailableOrderOffers(db,a,{now}),0);
   }finally{await db.$disconnect();}
 });

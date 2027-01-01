@@ -23,6 +23,7 @@ import { buildOrderRecord } from '../services/orders.js';
 import {
   acceptOrderOffer,
   createOrderOffer,
+  countAvailableOrderOffers,
   listAvailableOrderOffers,
   searchDispatchDrivers,
   skipOrderOffer,
@@ -564,6 +565,14 @@ async function handleSearchDispatchDrivers(request, response, url) {
   sendJson(response, 200, { drivers });
 }
 
+async function handleAvailableOrderCount(request,response) {
+  const context=await getAuthContext(request,response);
+  if(!context)return;
+  const count=await countAvailableOrderOffers(prisma,context.user);
+  response.setHeader('Cache-Control','private, no-store');
+  sendJson(response,200,{count});
+}
+
 async function handleAvailableOrderOffers(request, response) {
   const context = await getAuthContext(request, response);
   if (!context) return;
@@ -643,6 +652,11 @@ async function handleSkipOrderOffer(request, response, orderId, offerId) {
 export async function handleOrderRoutes(request, response, { pathName, url }) {
   if (request.method === 'POST' && pathName === '/api/orders') {
     await handleCreateOrder(request, response);
+    return true;
+  }
+
+  if (request.method === 'GET' && pathName === '/api/orders/available/count') {
+    await handleAvailableOrderCount(request,response);
     return true;
   }
 

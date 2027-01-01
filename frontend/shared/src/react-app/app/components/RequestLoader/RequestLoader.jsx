@@ -7,7 +7,7 @@ import './RequestLoader.css';
 
 function getPendingEntriesCount(entries = {}) {
   return Object.values(entries).reduce((count, entry) => {
-    return entry?.status === 'pending' ? count + 1 : count;
+    return entry?.status === 'pending' && entry?.endpointName !== 'getAvailableOrderCount' ? count + 1 : count;
   }, 0);
 }
 
