@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readOrderChildSeats} from '../frontend/driverApp/src/react-app/features/orders/components/OrderChildSeats/orderChildSeats.js';
 import {normalizePrimeBooking} from '../backend/services/prime-transfer-import.js';
 import {buildOrderRecord} from '../backend/services/orders.js';
+import {sanitizeOrderListRecord,sanitizeOrderRecord} from '../backend/db/prisma-helpers.js';
 
 test('legacy imported order without enabled flag displays each non-zero quantity',()=>{
   const order={contractData:{trip:{childSeats:{infant:1,child:2,booster:0}}}};
@@ -22,10 +23,20 @@ test('round trip preserves all requested seats through source import and persist
   for(const leg of booking.legs){
     const row=buildOrderRecord(leg,{id:'synthetic',name:'Synthetic',email:'owner@example.invalid'});
     assert.equal(row.contractData.trip.childSeats.enabled,true);
-    const result=readOrderChildSeats(row);
+    const listRow=sanitizeOrderListRecord(row);
+    const detail=sanitizeOrderRecord(row);
+    assert.deepEqual(listRow.trip.childSeats,{enabled:true,infant:1,child:2,booster:3});
+    assert.deepEqual(readOrderChildSeats(listRow),readOrderChildSeats(detail));
+    const result=readOrderChildSeats(listRow);
     assert.deepEqual(result.items.map(x=>[x.type,x.count]),[['infant',1],['child',2],['booster',3]]);
     assert.equal(result.total,6);
   }
   const empty=normalizePrimeBooking({...source,extras:{childSeats:{}}});
   assert.equal(empty.legs[0].contractData.trip.childSeats.enabled,false);
+});
+
+test('list projection includes only known seat count fields and omits unavailable data',()=>{
+ const result=sanitizeOrderListRecord({contractData:{trip:{childSeats:{infant:1,child:2,booster:0,other:'do not expose'}}}});
+ assert.deepEqual(result.trip.childSeats,{infant:1,child:2,booster:0});
+ assert.equal(sanitizeOrderListRecord({}).trip.childSeats,undefined);
 });
