@@ -1,3 +1,6 @@
+import { useSelector } from 'react-redux';
+import { selectUser } from '@shared/features/auth/authSlice.js';
+import { fetchAllDriverOrders } from './fetchAllDriverOrders.js';
 import { baseApi } from '@shared/app/api/baseApi.js';
 
 export const ordersApi = baseApi.injectEndpoints({
@@ -19,6 +22,17 @@ export const ordersApi = baseApi.injectEndpoints({
           ...orders.map(order => ({ type: 'Orders', id: order.id })),
         ];
       },
+    }),
+    getAllDriverOrders: builder.query({
+      queryFn: async ({ userId, page: ignoredPage, limit: ignoredLimit, ...params }, api, _extra, fetchWithBQ) =>
+        fetchAllDriverOrders(
+          (page, limit) => fetchWithBQ({ url: '/orders', params: { ...params, page, limit } }),
+          () => api.getState()?.auth?.user?.id === userId,
+        ),
+      providesTags: result => [
+        { type: 'Orders', id: 'LIST' },
+        ...(result?.orders || []).map(order => ({ type: 'Orders', id: order.id })),
+      ],
     }),
     getOrder: builder.query({
       query: orderId => `/orders/${orderId}`,
@@ -145,3 +159,13 @@ export const {
   useSkipOrderOfferMutation,
   useAssignDriverMutation,
 } = ordersApi;
+
+export function useDriverOrdersQuery(params = {}, options = {}) {
+  const user = useSelector(selectUser);
+  const { page, limit, ...filters } = params || {};
+  const result = ordersApi.useGetAllDriverOrdersQuery(
+    { ...filters, userId: user?.id },
+    { ...options, skip: !user?.id || options.skip },
+  );
+  return { ...result, data: result.currentData };
+}

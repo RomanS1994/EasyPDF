@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useI18n } from '@shared/app/i18n/useI18n.js';
 import { RequestLoadingState } from '@shared/app/components/RequestLoader/RequestLoader.jsx';
 import { OrderDetails } from '../../features/orders/components/OrderDetails/OrderDetails.jsx';
-import { useGetOrdersQuery } from '../../features/orders/ordersApi.js';
+import { useDriverOrdersQuery } from '../../features/orders/ordersApi.js';
 import { WorkspaceTabs } from '../../components/WorkspaceTabs/WorkspaceTabs.jsx';
 import { HistoryOrdersList } from './components/HistoryOrdersList/HistoryOrdersList.jsx';
 import { HistoryTabs } from './components/HistoryTabs/HistoryTabs.jsx';
@@ -16,7 +16,7 @@ export function HistoryPage() {
   const [sortKey, setSortKey] = useState('oldest');
   const [selectedOrderId, setSelectedOrderId] = useState('');
   const [currentTime, setCurrentTime] = useState(() => Date.now());
-  const { data, isLoading, isError } = useGetOrdersQuery();
+  const { data, isLoading, isError } = useDriverOrdersQuery();
   const { t } = useI18n();
   const orders = data?.orders || [];
   const showDateFilter = activeTab !== 'today';

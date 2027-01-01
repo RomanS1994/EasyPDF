@@ -2,7 +2,7 @@ import { useState } from 'react';
 
 import { RequestLoadingState } from '@shared/app/components/RequestLoader/RequestLoader.jsx';
 import { useI18n } from '@shared/app/i18n/useI18n.js';
-import { useGetOrdersQuery } from '../../features/orders/ordersApi.js';
+import { useDriverOrdersQuery } from '../../features/orders/ordersApi.js';
 import { useGetUsageQuery } from '@shared/features/auth/authApi.js';
 import { StatsActivityPanel } from './components/StatsActivityPanel/StatsActivityPanel.jsx';
 import { StatsTabs } from './components/StatsTabs/StatsTabs.jsx';
@@ -41,7 +41,7 @@ export function StatsPage() {
     },
   );
   const { data: ordersData, isLoading: isOrdersLoading, isError: isOrdersError } =
-    useGetOrdersQuery({ limit: 1000 }, {
+    useDriverOrdersQuery({ limit: 1000 }, {
       skip: !shouldLoadOrders,
       refetchOnFocus: true,
       refetchOnReconnect: true,

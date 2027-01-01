@@ -1,3 +1,4 @@
+import { isPrimeOrder } from './primeOrderAccounting.js';
 import { getOrderDate, parseDateValue } from './dateUtils.js';
 
 const EUR_RATE = 25;
@@ -181,7 +182,7 @@ export function getCycleOrders(orders = [], subscription) {
 }
 
 export function getSalaryTotal(orders = [], subscription) {
-  const cycleOrders = getCycleOrders(orders, subscription);
+  const cycleOrders = getCycleOrders(orders, subscription).filter(order => !isPrimeOrder(order));
 
   const total = cycleOrders.reduce((sum, order) => {
     const gross = parseMoneyValue(order?.totalPrice || order?.contractData?.totalPrice);
@@ -195,7 +196,7 @@ export function getSalaryTotal(orders = [], subscription) {
   return formatCzkAmount(total);
 }
 
-export function getWeeklySalaryTotal(orders = []) {
+export function getWeeklyOrders(orders = []) {
   const now = new Date();
   const weekStart = new Date(now);
   const currentDay = weekStart.getDay();
@@ -207,7 +208,7 @@ export function getWeeklySalaryTotal(orders = []) {
   weekEnd.setDate(weekStart.getDate() + 6);
   weekEnd.setHours(23, 59, 59, 999);
 
-  const total = orders.reduce((sum, order) => {
+  return orders.filter(order => {
     const orderDate = parseDateValue(getOrderDate(order));
 
     if (
@@ -215,9 +216,14 @@ export function getWeeklySalaryTotal(orders = []) {
       orderDate.getTime() < weekStart.getTime() ||
       orderDate.getTime() > weekEnd.getTime()
     ) {
-      return sum;
+      return false;
     }
+    return true;
+  });
+}
 
+export function getWeeklySalaryTotal(orders = []) {
+  const total = getWeeklyOrders(orders).filter(order => !isPrimeOrder(order)).reduce((sum, order) => {
     const gross = parseMoneyValue(order?.totalPrice || order?.contractData?.totalPrice);
     const commission = parseMoneyValue(order?.metadata?.commission || order?.contractData?.commission);
     const netGross = convertAmount(gross.amount, gross.currency, 'CZK');

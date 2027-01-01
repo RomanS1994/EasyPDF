@@ -14,7 +14,10 @@ import {
   getPlanVariant,
   getSubscriptionEndDate,
   getWeeklySalaryTotal,
+  getWeeklyOrders,
 } from '../../../shared/subscriptionUtils.js';
+import { PrimeOperationalLedger } from '../../../shared/PrimeOperationalLedger.jsx';
+import { summarizePrimeOperations } from '../../../shared/primeOrderAccounting.js';
 import { AdvertisingCarousel } from '../AdvertisingCarousel/AdvertisingCarousel.jsx';
 import { FlightTrackingNotice } from '../FlightTrackingNotice/FlightTrackingNotice.jsx';
 import { GuestTeamPromo } from '../GuestTeamPromo/GuestTeamPromo.jsx';
@@ -70,7 +73,7 @@ function OverviewCardIcon({ kind }) {
   }
 }
 
-export function WorkspaceOverview({ user, orders, isOrdersLoading = false }) {
+export function WorkspaceOverview({ user, orders, isOrdersLoading = false, isOrdersError = false }) {
   const dispatch = useDispatch();
   const { language, t } = useI18n();
   const userName = getUserName(user);
@@ -151,7 +154,7 @@ export function WorkspaceOverview({ user, orders, isOrdersLoading = false }) {
               <OverviewCardIcon kind="salary" />
               <span>{t('home.weeklyIncome')}</span>
               <strong>
-                {isOrdersLoading ? <RequestLoader inline size="sm" label={t('common.loading')} /> : weeklySalaryTotal}
+                {isOrdersLoading ? <RequestLoader inline size="sm" label={t('common.loading')} /> : isOrdersError ? '—' : weeklySalaryTotal}
               </strong>
               <p>{t('home.weeklyIncomeInfo')}</p>
             </article>
@@ -160,7 +163,7 @@ export function WorkspaceOverview({ user, orders, isOrdersLoading = false }) {
               <OverviewCardIcon kind="orders" />
               <span>{t('home.orders')}</span>
               <strong>
-                {isOrdersLoading ? <RequestLoader inline size="sm" label={t('common.loading')} /> : orderCount}
+                {isOrdersLoading ? <RequestLoader inline size="sm" label={t('common.loading')} /> : isOrdersError ? '—' : orderCount}
               </strong>
               <p>{t('home.savedOrders')}</p>
             </Link>
@@ -185,6 +188,9 @@ export function WorkspaceOverview({ user, orders, isOrdersLoading = false }) {
           <span className="workspaceOverview-promoToggleBar" aria-hidden="true" />
         </button>
       </div>
+
+      {isOrdersError && <p role="alert">{t('common.failedOrder')}</p>}
+      <PrimeOperationalLedger summary={summarizePrimeOperations(getWeeklyOrders(orders))} />
 
       <AdvertisingCarousel
         id={promoBannersId}

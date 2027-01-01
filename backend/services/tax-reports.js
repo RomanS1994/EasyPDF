@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { renderPdfFromHtml } from '../pdf/renderer.js';
 import { normalizeUserProfile } from './profiles.js';
 import { normalizeText } from '../validation/common.js';
+import { isPrimeOrder, summarizePrimeOperations, primeLedgerCopy } from './prime-order-accounting.js';
 
 const DRIVER_NAME_FALLBACK = 'Driver';
 const EUR_RATE = 25;
@@ -585,6 +586,8 @@ async function fetchTaxMonthOrders(client, { userId, monthDate }) {
       SELECT
         "id",
         "userId",
+        "createdByUserId",
+        "source",
         "orderNumber",
         "status",
         "flightNumber",
@@ -612,6 +615,8 @@ async function fetchTaxMonthOrders(client, { userId, monthDate }) {
     SELECT
       "id",
       "userId",
+      "createdByUserId",
+      "source",
       "orderNumber",
       "status",
       "flightNumber",
@@ -639,7 +644,12 @@ export async function buildTaxMonthReport(client, { user, month, language = 'uk'
     monthDate,
     userId: user.id,
   });
-  const orderRows = buildOrderRows(orders, labels).filter(order => (
+  const monthOrders = orders.filter(order => {
+    const date = getOrderDate(order);
+    return date && date.getFullYear() === monthDate.getFullYear() && date.getMonth() === monthDate.getMonth();
+  });
+  const primeOperations = summarizePrimeOperations(monthOrders);
+  const orderRows = buildOrderRows(monthOrders.filter(order => !isPrimeOrder(order)), labels).filter(order => (
     order.date &&
     order.date.getFullYear() === monthDate.getFullYear() &&
     order.date.getMonth() === monthDate.getMonth()
@@ -660,6 +670,7 @@ export async function buildTaxMonthReport(client, { user, month, language = 'uk'
     paymentTotals: buildPaymentTotals(orderRows),
     periodLabel: `${formatDate(range.start)} - ${formatDate(range.endInclusive)}`,
     profile: buildProfile(user),
+    primeOperations,
     summary,
   };
 }
@@ -754,6 +765,23 @@ function renderPaymentSummary(report) {
       </ul>
     </section>
   `;
+}
+
+function hasPrimeOperations(report) {
+  return Boolean(report.primeOperations?.rows?.length || report.primeOperations?.unverifiedCount);
+}
+function renderPrimeOperationalPdf(report) {
+  if (!hasPrimeOperations(report)) return '';
+  const p = primeLedgerCopy[report.language] || primeLedgerCopy.uk;
+  const amount = (minor, currency) => `${(minor / 100).toFixed(2)} ${currency}`;
+  return `<section style="break-before:page;padding:22px;font-size:12px;line-height:1.55">
+    <h2>${escapeXml(p.title)}</h2><p>${escapeXml(p.legacy)} ${escapeXml(p.note)}</p>
+    <p>${escapeXml(report.monthLabel)}</p>
+    <table style="width:100%;border-collapse:collapse;table-layout:fixed;font-size:11px">
+    <thead><tr>${[report.labels.period, p.count, p.gross, p.fee, p.balance].map(label => `<th style="padding:8px 5px;text-align:left;background:#edf3f9;border-bottom:1px solid #dce5ef;overflow-wrap:anywhere">${escapeXml(label)}</th>`).join('')}</tr></thead>
+    <tbody>${report.primeOperations.rows.map(row => `<tr>${[`${p[row.state]} · ${row.currency}`, String(row.count), amount(row.grossMinor,row.currency), amount(row.commissionMinor,row.currency), amount(row.balanceMinor,row.currency)].map(value => `<td style="padding:8px 5px;border-bottom:1px solid #e2e8f0;overflow-wrap:anywhere">${escapeXml(value)}</td>`).join('')}</tr>`).join('')}</tbody>
+    </table>${report.primeOperations.unverifiedCount ? `<p>${escapeXml(p.unverified)}: ${report.primeOperations.unverifiedCount}</p>` : ''}
+  </section>`;
 }
 
 function renderDriverPdfHtml(report) {
@@ -858,10 +886,11 @@ function renderDriverPdfHtml(report) {
           </section>
 
           <footer class="footer">
-            <span>${escapeXml(report.labels.reportFootnote)}</span>
-            <span>${escapeXml(report.labels.page)} 1 ${escapeXml(report.labels.pageOf)} 1</span>
+            <span>${escapeXml(report.labels.reportFootnote)}${hasPrimeOperations(report) ? ' ' + escapeXml(primeLedgerCopy[report.language].legacy) : ''}</span>
+            ${!hasPrimeOperations(report) ? `<span>${escapeXml(report.labels.page)} 1 ${escapeXml(report.labels.pageOf)} 1</span>` : ''}
           </footer>
         </main>
+        ${renderPrimeOperationalPdf(report)}
       </body>
     </html>
   `;
@@ -970,11 +999,12 @@ function renderAccountantPdfHtml(report) {
           </table>
 
           <footer class="footer">
-            <span>${escapeXml(report.labels.accountantNote)}</span>
+            <span>${escapeXml(report.labels.accountantNote)}${hasPrimeOperations(report) ? ' ' + escapeXml(primeLedgerCopy[report.language].legacy) : ''}</span>
             <span>${escapeXml(report.labels.preparedAt)}: ${escapeXml(formatDate(report.generatedAt))}</span>
             <strong>${escapeXml(report.profile.driverName)}</strong>
           </footer>
         </main>
+        ${renderPrimeOperationalPdf(report)}
       </body>
     </html>
   `;
@@ -990,6 +1020,21 @@ function xmlRow(cells, styleId = '') {
   const style = styleId ? ` ss:StyleID="${escapeXml(styleId)}"` : '';
 
   return `<Row${style}>${cells.join('')}</Row>`;
+}
+
+function buildPrimeLedgerWorksheet(report) {
+  if (!hasPrimeOperations(report)) return '';
+  const p = primeLedgerCopy[report.language] || primeLedgerCopy.uk;
+  const number = minor => xmlCell((minor / 100).toFixed(2),'Number','Money');
+  return `<Worksheet ss:Name="Prime-Transfer"><Table>
+    <Column ss:Width="210"/><Column ss:Width="76"/><Column ss:Width="64"/><Column ss:Width="110"/><Column ss:Width="210"/><Column ss:Width="112"/>
+    ${xmlRow([xmlCell(p.title,'String','Title')])}
+    ${xmlRow([xmlCell(p.legacy)])}
+    ${xmlRow([xmlCell(p.note)])}
+    ${xmlRow([xmlCell(report.labels.period,'String','Header'),xmlCell('Currency','String','Header'),xmlCell(p.count,'String','Header'),xmlCell(p.gross,'String','Header'),xmlCell(p.fee,'String','Header'),xmlCell(p.balance,'String','Header')])}
+    ${report.primeOperations.rows.map(row => xmlRow([xmlCell(p[row.state]),xmlCell(row.currency),xmlCell(row.count,'Number'),number(row.grossMinor),number(row.commissionMinor),number(row.balanceMinor)])).join('')}
+    ${report.primeOperations.unverifiedCount ? xmlRow([xmlCell(p.unverified),xmlCell(report.primeOperations.unverifiedCount,'Number')]) : ''}
+  </Table></Worksheet>`;
 }
 
 function buildExcelXml(report) {
@@ -1059,7 +1104,7 @@ function buildExcelXml(report) {
       <Column ss:Width="74"/>
       <Column ss:Width="74"/>
       ${xmlRow([xmlCell(`${report.profile.driverName} - ${report.monthLabel}`, 'String', 'Title')])}
-      ${xmlRow([xmlCell(labels.excelSubtitle, 'String', 'Subtitle')])}
+      ${xmlRow([xmlCell(labels.excelSubtitle + (hasPrimeOperations(report) ? ' · ' + primeLedgerCopy[report.language].header : ''), 'String', 'Subtitle')])}
       ${xmlRow([])}
       ${xmlRow([
         xmlCell(labels.date, 'String', 'Header'),
@@ -1101,6 +1146,7 @@ function buildExcelXml(report) {
       <ActivePane>2</ActivePane>
     </WorksheetOptions>
   </Worksheet>
+  ${buildPrimeLedgerWorksheet(report)}
 </Workbook>`;
 }
 

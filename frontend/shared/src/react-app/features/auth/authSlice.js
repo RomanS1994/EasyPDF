@@ -8,11 +8,13 @@ const authSlice = createSlice({
     user: getStoredUser(),
     token: getToken(),
     initialized: false,
+    sessionEpoch: 0,
     sessionError: '',
     sessionErrorType: '',
   },
   reducers: {
     setSession(state, action) {
+      if ((state.user?.id || null) !== (action.payload.user?.id || null)) state.sessionEpoch++;
       state.token = action.payload.token || '';
       state.user = action.payload.user || null;
       state.initialized = true;
@@ -20,6 +22,7 @@ const authSlice = createSlice({
       state.sessionErrorType = '';
     },
     clearSession(state) {
+      state.sessionEpoch++;
       state.token = '';
       state.user = null;
       state.initialized = true;

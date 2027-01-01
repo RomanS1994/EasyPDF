@@ -1,6 +1,8 @@
 import { useI18n } from '@shared/app/i18n/useI18n.js';
 import { getDateKey, parseDateValue } from '../../../shared/dateUtils.js';
 import './StatsSalaryPanel.css';
+import { isPrimeOrder, summarizePrimeOperations } from '../../../shared/primeOrderAccounting.js';
+import { PrimeOperationalLedger } from '../../../shared/PrimeOperationalLedger.jsx';
 
 const EUR_RATE = 25;
 
@@ -150,7 +152,9 @@ function getTopDays(orders) {
 export function StatsSalaryPanel({ orders, usage }) {
   const { language, t } = useI18n();
   const monthLabel = getMonthLabel(language);
-  const monthOrders = getMonthOrders(orders);
+  const completeMonth = getMonthOrders(orders);
+  const monthOrders = completeMonth.filter(order => !isPrimeOrder(order));
+  const primeOperations = summarizePrimeOperations(completeMonth);
   const grossTotal = monthOrders.reduce((sum, order) => {
     const gross = getOrderNetAmount(order);
     return sum + toCzkAmount(gross.amount, gross.currency);
@@ -230,6 +234,8 @@ export function StatsSalaryPanel({ orders, usage }) {
           </article>
         </div>
       </div>
+
+      <PrimeOperationalLedger summary={primeOperations} />
 
       <div className="salaryTrendCard">
         <div className="usageCard-head">

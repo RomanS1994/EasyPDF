@@ -1,10 +1,12 @@
+import { isPrimeOrder, isPrimeExcludedOrder, parsePrimeQuotedPrice, summarizePrimeOperations } from '../shared/primeOrderAccounting.js';
+import { PrimeOperationalLedger } from '../shared/PrimeOperationalLedger.jsx';
 import { useMemo, useRef, useState } from 'react';
 
 import { RequestLoadingState } from '@shared/app/components/RequestLoader/RequestLoader.jsx';
 import { SvgIcon } from '@shared/app/components/SvgIcon/SvgIcon.jsx';
 import { useI18n } from '@shared/app/i18n/useI18n.js';
 import { WorkspaceTabs } from '../../components/WorkspaceTabs/WorkspaceTabs.jsx';
-import { useGetOrdersQuery } from '../../features/orders/ordersApi.js';
+import { useDriverOrdersQuery } from '../../features/orders/ordersApi.js';
 import { OrderDetails } from '../../features/orders/components/OrderDetails/OrderDetails.jsx';
 import { getOrderTripTime } from '../HistoryPage/historyUtils.js';
 import { getDateKey, parseDateValue } from '../shared/dateUtils.js';
@@ -330,7 +332,9 @@ function buildCalendarEvent(order, language, t) {
   const durationMinutes = getOrderDurationMinutes(order);
   const startMinutes = tripDate.getHours() * 60 + tripDate.getMinutes();
   const passengers = normalizeCount(order?.contractData?.passengers || order?.passengers);
-  const price = getOrderNetEur(order);
+  const prime = isPrimeOrder(order);
+  const quoted = prime ? parsePrimeQuotedPrice(order) : null;
+  const price = prime ? 0 : getOrderNetEur(order);
   const routeParts = getOrderRouteParts(order, t);
 
   return {
@@ -347,7 +351,7 @@ function buildCalendarEvent(order, language, t) {
     routeTo: routeParts.to,
     passengers,
     price,
-    priceLabel: price > 0 ? formatEur(price) : t('history.noPrice'),
+    priceLabel: quoted ? `${(quoted.grossMinor / 100).toFixed(2)} ${quoted.currency}` : price > 0 ? formatEur(price) : t('history.noPrice'),
   };
 }
 
@@ -414,13 +418,13 @@ export function CalendarPage() {
   const dateInputRef = useRef(null);
   const [selectedDate, setSelectedDate] = useState(() => startOfDay(new Date()));
   const [selectedOrderId, setSelectedOrderId] = useState('');
-  const { data, isLoading, isError } = useGetOrdersQuery({ limit: 1000 });
+  const { data, isLoading, isError } = useDriverOrdersQuery({ limit: 1000 });
   const orders = data?.orders || [];
   const selectedDateKey = getDateKey(selectedDate);
 
   const dayOrders = useMemo(() => {
     return orders
-      .filter(order => !(order.source === "prime-transfer" && order.metadata?.primeManagement?.status === "canceled"))
+      .filter(order => !isPrimeExcludedOrder(order))
       .filter(order => getDateKey(getOrderTripTime(order)) === selectedDateKey)
       .sort((left, right) => {
         const leftTime = parseDateValue(getOrderTripTime(left))?.getTime() || 0;
@@ -565,6 +569,8 @@ export function CalendarPage() {
         <CalendarStat value={formatDuration(workMinutes, language)} label={t('calendar.workTime')} />
         <CalendarStat value={formatDuration(freeMinutes, language)} label={t('calendar.freeTime')} />
       </section>
+
+      <PrimeOperationalLedger summary={summarizePrimeOperations(dayOrders)} />
 
       <section
         className="calendarTimelineCard"

@@ -1,3 +1,4 @@
+import { isPrimeOrder, isPrimeExcludedOrder, primeOperationalAmounts } from '../shared/primeOrderAccounting.js';
 import { formatDateTime, getDateKey, getOrderDate, parseDateValue } from '../shared/dateUtils.js';
 
 const EUR_RATE = 25;
@@ -79,6 +80,7 @@ function hasOrderTripClockTime(order) {
 }
 
 function isOrderCompletedByTime(order, referenceDate = new Date()) {
+  if (isPrimeOrder(order)) return primeOperationalAmounts(order)?.state === 'completed';
   const tripTime = getOrderTripTime(order);
 
   if (!hasExplicitClockTime(tripTime)) {
@@ -146,6 +148,14 @@ function getHistoryBucket(order) {
   const tripKey = getDateKey(getOrderTripTime(order));
   const createdKey = getDateKey(order?.createdAt);
   const status = String(order?.status || '').toLowerCase();
+
+  if (isPrimeOrder(order)) {
+    if (isPrimeExcludedOrder(order)) return { bucket:'excluded', label:'Excluded' };
+    if (primeOperationalAmounts(order)?.state === 'completed') return { bucket:'completed', label:'Completed' };
+    if ((tripKey || createdKey) === todayKey) return { bucket:'today', label:'Today' };
+    // A past pick-up time is not evidence that the carrier completed the ride.
+    return { bucket:'planned', label:'Planned', awaitingCompletion:Boolean(tripKey && tripKey < todayKey) };
+  }
 
   if (status.includes('fail')) {
     return {

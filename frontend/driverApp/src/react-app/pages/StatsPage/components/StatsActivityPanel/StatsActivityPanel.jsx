@@ -1,6 +1,7 @@
 import { useI18n } from '@shared/app/i18n/useI18n.js';
 import { getDateKey, getOrderDate, parseDateValue } from '../../../shared/dateUtils.js';
 import './StatsActivityPanel.css';
+import { isPrimeOrder, isPrimeExcludedOrder, primeOperationalAmounts } from '../../../shared/primeOrderAccounting.js';
 
 const ORDER_COMPLETION_DELAY_MS = 60 * 60 * 1000;
 
@@ -27,7 +28,7 @@ function isDateInRange(date, range) {
 function getMonthOrders(orders, referenceDate = new Date()) {
   const range = getMonthRange(referenceDate);
 
-  return orders.filter(order => isDateInRange(parseDateValue(getActivityDate(order)), range));
+  return orders.filter(order => !isPrimeExcludedOrder(order) && isDateInRange(parseDateValue(getActivityDate(order)), range));
 }
 
 function getMonthWeekLabel(startDate, endDate) {
@@ -85,6 +86,7 @@ function hasExplicitClockTime(value) {
 
 function getOrderStatusBucket(order, referenceDate = new Date()) {
   // Операційний стан важливіший за факт генерації PDF.
+  if (isPrimeOrder(order)) return primeOperationalAmounts(order)?.state === 'completed' ? 'completed' : 'planned';
   const tripTime = getOrderDate(order);
   const tripDate = parseDateValue(tripTime);
 

@@ -1,4 +1,5 @@
 import { parseDateValue } from '../shared/dateUtils.js';
+import { isPrimeOrder, summarizePrimeOperations } from '../shared/primeOrderAccounting.js';
 
 const EUR_RATE = 25;
 
@@ -214,6 +215,7 @@ export function buildTaxMonthData(orders = [], date = new Date()) {
   const targetMonth = date.getMonth();
   const dayTotals = new Map();
   const monthOrders = [];
+  const primeMonthOrders = [];
   const paymentTotals = {
     card: 0,
     cash: 0,
@@ -239,6 +241,8 @@ export function buildTaxMonthData(orders = [], date = new Date()) {
     if (!dateValue || dateValue.getFullYear() !== targetYear || dateValue.getMonth() !== targetMonth) {
       continue;
     }
+
+    if (isPrimeOrder(order)) { primeMonthOrders.push(order); continue; }
 
     const day = dateValue.getDate();
     const bucket = dayTotals.get(day);
@@ -284,6 +288,7 @@ export function buildTaxMonthData(orders = [], date = new Date()) {
     monthKey: getMonthKey(date),
     orders: monthOrders,
     paymentTotals,
+    primeOperations: summarizePrimeOperations(primeMonthOrders),
     totalCommission,
     totalIncome,
     totalOrders: monthOrders.length,
