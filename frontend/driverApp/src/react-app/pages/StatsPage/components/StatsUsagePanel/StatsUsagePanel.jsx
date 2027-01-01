@@ -20,7 +20,7 @@ function parseDateValue(value) {
   return date;
 }
 
-function formatShortDate(value) {
+function formatShortDate(value, locale) {
   // Форматуємо дату компактно для картки циклу.
   const date = parseDateValue(value);
 
@@ -28,14 +28,14 @@ function formatShortDate(value) {
     return '-';
   }
 
-  return new Intl.DateTimeFormat('en-GB', {
+  return new Intl.DateTimeFormat(locale, {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
   }).format(date);
 }
 
-function getCycleLabel(usage) {
+function getCycleLabel(usage, locale, fallback) {
   // Повертаємо короткий напис для поточного циклу.
   if (usage?.month) {
     const monthText = String(usage.month);
@@ -45,7 +45,7 @@ function getCycleLabel(usage) {
       const date = new Date(Number(year), Number(month) - 1, 1);
 
       if (!Number.isNaN(date.getTime())) {
-        return new Intl.DateTimeFormat('en-GB', {
+        return new Intl.DateTimeFormat(locale, {
           month: 'short',
           year: 'numeric',
         }).format(date);
@@ -65,19 +65,20 @@ function getCycleLabel(usage) {
     return text;
   }
 
-  const start = formatShortDate(usage?.periodStart);
+  const start = formatShortDate(usage?.periodStart, locale);
 
   if (start === '-') {
-    return 'Current cycle';
+    return fallback;
   }
 
   return start;
 }
 
 export function StatsUsagePanel({ usage, orders }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const percent = usage.percent || 0;
-  const cycleLabel = getCycleLabel(usage);
+  const locale = ({ uk: 'uk-UA', cs: 'cs-CZ', en: 'en-GB' })[language] || 'en-GB';
+  const cycleLabel = getCycleLabel(usage, locale, t('stats.currentCycle'));
   const planLimitLabel = usage.limit
     ? `${usage.used} / ${usage.limit} ${t('stats.ordersUnit')}`
     : t('stats.noDataLabel');

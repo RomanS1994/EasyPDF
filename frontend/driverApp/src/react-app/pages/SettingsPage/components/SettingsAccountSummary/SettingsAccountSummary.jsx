@@ -51,7 +51,7 @@ export function SettingsAccountSummary({ user }) {
         <span className="settingsAccountSummary-copy">
           <strong>{user.name || t('common.unknownUser')}</strong>
           <span>{user.email || '-'}</span>
-          <span>{t('auth.role')}: {user.role || '-'}</span>
+          <span>{t('account.role')}: {user.role === 'admin' ? t('app.admin') : user.role === 'manager' ? t('app.manager') : user.role === 'user' ? t('account.driver') : '-'}</span>
         </span>
 
         <span className="settingsAccountSummary-chevron" aria-hidden="true">
