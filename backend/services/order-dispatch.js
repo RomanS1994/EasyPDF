@@ -543,18 +543,34 @@ export function sanitizeAvailableOrderOffer(offer, options = {}) {
   };
 }
 
+function availableOfferWhere(user, now) {
+  const userId=typeof user==='string'?user:user?.id;
+  return {
+    status:ORDER_OFFER_STATUS.OPEN,
+    AND:[
+      {OR:[{expiresAt:null},{expiresAt:{gt:now}}]},
+      {OR:[
+        {targetType:{not:PRIME_MARKETPLACE},targets:{some:{userId,status:ORDER_OFFER_TARGET_STATUS.PENDING}}},
+        marketplaceQuery(typeof user==='string'?{id:user}:user,now),
+      ]},
+    ],
+  };
+}
+
+// Read-only single aggregate: use the same eligibility, expiry and priority
+// criteria as the full list without loading passenger details or flight data.
+export async function countAvailableOrderOffers(client,user,{now=new Date()}={}) {
+  if (!(typeof user==='string'?user:user?.id) || user?.deletedAt) return 0;
+  return client.orderOffer.count({where:availableOfferWhere(user,now)});
+}
+
 export async function listAvailableOrderOffers(client, user, {now=new Date()}={}) {
   await closeExpiredOrderOffers(client);
   const userId = typeof user === 'string' ? user : user?.id;
+  if(!userId||user?.deletedAt)return [];
 
   const offers = await client.orderOffer.findMany({
-    where: {
-      status: ORDER_OFFER_STATUS.OPEN,
-      OR: [
-        { targetType: { not: PRIME_MARKETPLACE }, targets: { some: { userId, status: ORDER_OFFER_TARGET_STATUS.PENDING } } },
-        marketplaceQuery(typeof user==='string'?{id:user}:user, now),
-      ],
-    },
+    where: availableOfferWhere(user,now),
     include: {
       fromUser: {
         select: BASIC_USER_SELECT,
