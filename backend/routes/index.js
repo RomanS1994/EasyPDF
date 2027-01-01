@@ -1,5 +1,6 @@
 import { handleAuthRoutes } from './auth/index.js';
 import { handleManagerRoutes } from './manager/index.js';
+import { handlePrimeManagerRoutes } from './prime-manager.js';
 import { handleMeRoutes } from './me.js';
 import { handleOrderRoutes } from './orders.js';
 import { handlePushRoutes } from './push.js';
@@ -10,6 +11,7 @@ const routeHandlers = [
   handlePublicRoutes,
   handleAuthRoutes,
   handlePushRoutes,
+  handlePrimeManagerRoutes,
   handleMeRoutes,
   handleTaxReportRoutes,
   handleOrderRoutes,

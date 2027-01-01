@@ -180,6 +180,7 @@ export async function handleManagerUserDetail(request, response, userId) {
     }),
     prisma.auditLog.findMany({
       where: {
+        NOT:{action:{startsWith:'prime.manager.'}},
         OR: [
           {
             targetUserId: target.id,

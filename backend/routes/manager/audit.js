@@ -12,7 +12,7 @@ export async function handleManagerAudit(request, response, url) {
   const limit = Math.min(100, Math.max(10, normalizeInteger(url.searchParams.get('limit'), 40)));
 
   const auditRecords = await prisma.auditLog.findMany({
-    where: targetUserId
+    where: {NOT:{action:{startsWith:"prime.manager."}},...(targetUserId
       ? {
           OR: [
             {
@@ -23,7 +23,7 @@ export async function handleManagerAudit(request, response, url) {
             },
           ],
         }
-      : undefined,
+      : {})},
     orderBy: {
       createdAt: 'desc',
     },

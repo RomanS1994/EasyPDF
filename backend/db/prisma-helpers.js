@@ -102,6 +102,7 @@ export const ORDER_LIST_SELECT = {
   orderNumber: true,
   status: true,
   flightNumber: true,
+  source: true,
   customer: true,
   trip: true,
   totalPrice: true,
@@ -352,6 +353,7 @@ export function sanitizeOrderListRecord(order, options = {}) {
     orderNumber: pickTextValue(order.orderNumber),
     status: pickTextValue(order.status),
     flightNumber: pickTextValue(flightNumber),
+    source: pickTextValue(order.source),
     customer: {
       name: pickTextValue(order.customer?.name),
       email: pickTextValue(order.customer?.email),

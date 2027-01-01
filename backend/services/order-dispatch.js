@@ -13,6 +13,7 @@ import {
 import { normalizeUserProfile } from './profiles.js';
 import { requireTeamFeatureAccess } from './team-access.js';
 import { PRIME_MARKETPLACE, PRIME_PRIORITY_MS, marketplaceVisible, marketplaceQuery, publicMarketplaceOrder } from './prime-marketplace.js';
+import {enqueueManagerSync,lockPrimeOrder,ORDER_MANAGER_INCLUDE} from './prime-manager.js';
 import {requiresAssignmentConfirmation,driverConfirmationSnapshot,enqueueAssignmentConfirmation} from './assignment-confirmation.js';
 import { normalizeText, nowIso } from '../validation/common.js';
 
@@ -610,6 +611,7 @@ export async function listAvailableOrderOffers(client, user, {now=new Date()}={}
 
 export async function acceptOrderOffer(client, { actor, orderId, offerId, now, assignment }) {
   await closeExpiredOrderOffers(client);
+  if(typeof client.$queryRaw==='function')await lockPrimeOrder(client,orderId);
 
   const acceptedAt = now || new Date(nowIso());
   const offer = await client.orderOffer.findFirst({
@@ -698,12 +700,17 @@ export async function acceptOrderOffer(client, { actor, orderId, offerId, now, a
     data: {
       userId: actor.id,
       contractData: buildAcceptedOrderContractData(offer.order.contractData, actor),
+      ...(market&&snapshot?{metadata:{...offer.order.metadata,primeManagement:{...offer.order.metadata?.primeManagement,status:'assigned',assignedDriver:snapshot}}}:{}),
       updatedAt: acceptedAt,
     },
     include: ORDER_WITH_OWNER_INCLUDE,
   });
 
   if(snapshot)await enqueueAssignmentConfirmation(client,updatedOrder,offer.id,actor.id,snapshot);
+  if(market&&snapshot&&client.primeManagerSyncDelivery){
+    const synced=await client.order.findUnique({where:{id:orderId},include:ORDER_MANAGER_INCLUDE});
+    await enqueueManagerSync(client,synced,offer.fromUserId);
+  }
   await createAuditLog(client, {
     action: 'order.offer.accepted',
     actorUserId: actor.id,

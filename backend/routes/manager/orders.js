@@ -58,7 +58,7 @@ export async function handleManagerOrders(request, response, url) {
   const state = normalizeOrderCollectionState(url.searchParams.get('state'));
   const { skip, limit } = normalizePaginationParams(url.searchParams);
   const { model, select } = getOrderCollectionConfig(state);
-  const baseWhere = { ...(userId ? {userId} : {}), ...(state==='active'?marketplaceManagerFilter(context.user.id):{}) };
+  const baseWhere = { ...(userId ? {userId} : {}), ...(state==='active'?marketplaceManagerFilter(context.user.id):{OR:[{source:{not:'prime-transfer'}},{userId:context.user.id},{createdByUserId:context.user.id}]}) };
 
   const [candidateOrders, totalCount] = await Promise.all([
     model.findMany({
@@ -148,7 +148,7 @@ export async function handleManagerOrderDetail(request, response, orderId, url) 
     });
   })();
 
-  if (!order) {
+  if (!order||(order.source==='prime-transfer'&&order.userId!==context.user.id&&order.createdByUserId!==context.user.id)) {
     sendJson(response, 404, { error: 'Order not found' });
     return;
   }
@@ -177,6 +177,7 @@ export async function handleManagerOrderRestore(request, response, orderId) {
       include: ARCHIVED_ORDER_WITH_OWNER_INCLUDE,
     });
 
+    if (archivedOrder?.source==='prime-transfer')throw Object.assign(new Error('Use Prime-Transfer management for booking changes'),{statusCode:403});
     if (!archivedOrder) {
       throw new Error('Archived order not found');
     }

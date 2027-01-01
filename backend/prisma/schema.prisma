@@ -340,8 +340,10 @@ model PushDelivery {
 
 model AssignmentConfirmationDelivery {
   id           String   @id
-  orderId      String   @unique
+  orderId      String
   offerId      String
+  kind         String @default("assignment")
+  revision     Int @default(0)
   driverUserId String
   payload      Json
   status       String   @default("pending")
@@ -353,6 +355,28 @@ model AssignmentConfirmationDelivery {
   createdAt    DateTime @default(now())
   order        Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
+  @@unique([offerId, kind, revision])
+  @@index([orderId])
   @@index([status, nextAttempt])
   @@map("assignment_confirmation_deliveries")
+}
+
+model PrimeManagerSyncDelivery {
+  id          String @id
+  orderId     String
+  bookingId   String
+  leg         String
+  version     Int
+  payload     Json
+  status      String @default("pending")
+  attempts    Int @default(0)
+  nextAttempt DateTime @default(now())
+  leaseUntil  DateTime?
+  lastError   String?
+  sentAt      DateTime?
+  createdAt   DateTime @default(now())
+
+  @@unique([orderId, version])
+  @@index([status, nextAttempt])
+  @@map("prime_manager_sync_deliveries")
 }

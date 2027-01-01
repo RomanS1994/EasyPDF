@@ -29,10 +29,20 @@ const copy={
   es:['Traslado confirmado','Tu traslado está confirmado','Tu conductor ha aceptado el trayecto. Guarda sus datos de contacto para la recogida.','Número de reserva','Fecha y hora de recogida (Praga)','Trayecto','Precio del trayecto','Conductor','Teléfono','Vehículo','Matrícula','Gracias por elegir Prime-Transfer.'],
   zh:['接送服务已确认','您的接送服务已确认','司机已接受本次行程，请保存司机的联系方式以便接车。','预订编号','接车日期与时间（布拉格）','路线','行程价格','司机','电话','车辆','车牌号','感谢您选择 Prime-Transfer。'],
 };
+const updateCopy={
+  uk:['Зміни у трансфері','Оновлені дані вашого трансферу','Дані вашої поїздки оновлено. Перевірте актуальний маршрут, час, вартість та контакти водія.'],
+  en:['Transfer updated','Your transfer details have been updated','Your journey has been updated. Please check the latest route, pickup time, price and driver details.'],
+  cs:['Změna transferu','Údaje o transferu byly aktualizovány','Zkontrolujte aktuální trasu, datum, cenu a kontaktní údaje řidiče.'],
+  ru:['Изменения трансфера','Данные трансфера обновлены','Проверьте актуальные маршрут, время, стоимость и контакты водителя.'],
+  de:['Transfer aktualisiert','Ihre Transferdaten wurden aktualisiert','Bitte prüfen Sie Strecke, Abholzeit, Preis und Fahrerkontakt.'],
+  fr:['Transfert mis à jour','Les détails de votre transfert ont été mis à jour','Vérifiez le trajet, l’heure, le prix et les coordonnées du chauffeur.'],
+  es:['Traslado actualizado','Los datos de su traslado se han actualizado','Compruebe el trayecto, la hora, el precio y los datos del conductor.'],
+  zh:['接送服务已更新','您的接送信息已更新','请确认最新路线、接车时间、价格及司机联系方式。'],
+};
 function address(value){return text(typeof value==='string'?value:value?.address,600);}
-export function buildAssignmentEmail(order,snapshot) {
+export function buildAssignmentEmail(order,snapshot,{kind='assignment'}={}) {
   const language=normalizeConfirmationLanguage(order?.metadata?.primeTransfer?.language);
-  const labels=copy[language],trip=order?.contractData?.trip||order?.trip||{};
+  const labels=kind==='update'?[...updateCopy[language],...copy[language].slice(3)]:copy[language],trip=order?.contractData?.trip||order?.trip||{};
   const email=order?.contractData?.customer?.email||order?.customer?.email;
   if(!isValidConfirmationEmail(email))throw new Error('Confirmation email is invalid');
   const number=text(order.orderNumber,100);
@@ -55,11 +65,17 @@ export async function enqueueAssignmentConfirmation(tx,order,offerId,driverUserI
   const payload=buildAssignmentEmail(order,snapshot);
   // One immutable confirmation per accepted Prime leg; atomic with acceptance.
   return tx.assignmentConfirmationDelivery.upsert({
-    where:{orderId:order.id},update:{},
-    create:{id:randomUUID(),orderId:order.id,offerId,driverUserId,payload},
+    where:{offerId_kind_revision:{offerId,kind:'assignment',revision:0}},update:{},
+    create:{id:randomUUID(),orderId:order.id,offerId,kind:'assignment',revision:0,driverUserId,payload},
   });
 }
 
+export async function enqueueManagerCorrection(tx,order,offerId,driverUserId,snapshot,revision){
+  return tx.assignmentConfirmationDelivery.upsert({
+    where:{offerId_kind_revision:{offerId,kind:'update',revision}},update:{},
+    create:{id:randomUUID(),orderId:order.id,offerId,kind:'update',revision,driverUserId,payload:buildAssignmentEmail(order,snapshot,{kind:'update'})}
+  });
+}
 export function assignmentEmailConfig(env=process.env) {
   if(env.ASSIGNMENT_EMAIL_ENABLED!=='true')return null;
   const serviceId=env.ASSIGNMENT_EMAILJS_SERVICE_ID,templateId=env.ASSIGNMENT_EMAILJS_TEMPLATE_ID,
@@ -87,11 +103,11 @@ export async function drainAssignmentConfirmations(db,{send=sendAssignmentEmail,
   for(const {id} of jobs) {
     const claimed=await db.assignmentConfirmationDelivery.updateMany({where:{id,status:'pending',nextAttempt:{lte:now}},data:{status:'sending',leaseUntil:new Date(Date.now()+90000),attempts:{increment:1}}});
     if(!claimed.count)continue;
-    const job=await db.assignmentConfirmationDelivery.findUnique({where:{id},include:{order:{select:{userId:true,source:true}}}});
+    const job=await db.assignmentConfirmationDelivery.findUnique({where:{id},include:{order:{select:{userId:true,source:true,metadata:true}}}});
     if(!job)continue;
     try {
       const offer=await db.orderOffer.findUnique({where:{id:job.offerId},select:{status:true,acceptedByUserId:true,orderId:true}});
-      if(job.order.userId!==job.driverUserId||job.order.source!=='prime-transfer'||offer?.orderId!==job.orderId||offer.status!=='accepted'||offer.acceptedByUserId!==job.driverUserId) {
+      if((job.kind==='update'&&job.order.metadata?.primeManagement?.syncRevision!==job.revision)||job.order.userId!==job.driverUserId||job.order.source!=='prime-transfer'||offer?.orderId!==job.orderId||offer.status!=='accepted'||offer.acceptedByUserId!==job.driverUserId) {
         await db.assignmentConfirmationDelivery.updateMany({where:{id,status:'sending'},data:{status:'canceled',payload:{},leaseUntil:null,lastError:'assignment no longer current'}});
         continue;
       }

@@ -9,13 +9,14 @@ export function eligibleMarketplaceDriver(user) {
 export function marketplaceVisible(offer,user,now=new Date()) {
   if(!offer||offer.targetType!==PRIME_MARKETPLACE||offer.status!=='open'||!user?.id||user.deletedAt) return false;
   if(offer.expiresAt&&new Date(offer.expiresAt)<=now)return false;
+  if(offer.targetUserId)return offer.targetUserId===user.id&&(eligibleMarketplaceDriver(user)||offer.fromUserId===user.id);
   if(offer.fromUserId===user.id)return true;
   return eligibleMarketplaceDriver(user)&&now.getTime()>=new Date(offer.createdAt).getTime()+PRIME_PRIORITY_MS;
 }
 export function marketplaceQuery(user,now=new Date()) {
   return {
     targetType:PRIME_MARKETPLACE,
-    OR:[{fromUserId:user.id},...(eligibleMarketplaceDriver(user)?[{createdAt:{lte:new Date(now.getTime()-PRIME_PRIORITY_MS)}}]:[])],
+    OR:[{targetUserId:null,OR:[{fromUserId:user.id},...(eligibleMarketplaceDriver(user)?[{createdAt:{lte:new Date(now.getTime()-PRIME_PRIORITY_MS)}}]:[])]},{targetUserId:user.id,...(eligibleMarketplaceDriver(user)?{}:{fromUserId:user.id})}],
     NOT:{targets:{some:{userId:user.id,status:{not:'pending'}}}},
   };
 }
@@ -29,14 +30,15 @@ export async function publishPrimeMarketplace(tx,ownerId,orderIds,createdAt=new 
   }))});
 }
 export async function marketplaceAvailability(db,bookingId,user,now=new Date()) {
-  const receipt=await db.primeTransferImport.findUnique({where:{id:'prime-transfer:'+bookingId},select:{orderIds:true}});
+  const [baseBookingId,offerId]=String(bookingId).split(':offer:');
+  const receipt=await db.primeTransferImport.findUnique({where:{id:'prime-transfer:'+baseBookingId},select:{orderIds:true}});
   if(!receipt||!Array.isArray(receipt.orderIds))return {available:false,retryAt:null};
-  const offers=await db.orderOffer.findMany({where:{orderId:{in:receipt.orderIds},targetType:PRIME_MARKETPLACE},include:{targets:{where:{userId:user.id},select:{status:true}}}});
+  const offers=await db.orderOffer.findMany({where:{orderId:{in:receipt.orderIds},targetType:PRIME_MARKETPLACE,...(offerId?{id:offerId}:{})},include:{targets:{where:{userId:user.id},select:{status:true}}}});
   let retryAt=null;
   for(const offer of offers){
     if(offer.status!=='open'||(offer.expiresAt&&offer.expiresAt<=now)||offer.targets.some(target=>target.status!=='pending'))continue;
     if(marketplaceVisible(offer,user,now))return {available:true,retryAt:null};
-    if(eligibleMarketplaceDriver(user)){
+    if(!offer.targetUserId&&eligibleMarketplaceDriver(user)){
       const release=new Date(new Date(offer.createdAt).getTime()+PRIME_PRIORITY_MS);
       if(release>now&&(!retryAt||release<retryAt))retryAt=release;
     }
@@ -52,7 +54,7 @@ export async function hasOpenMarketplaceOrder(db,orderId) {
 export function marketplaceManagerFilter(userId) {
   // A pre-claim marketplace booking is operationally visible only in Available.
   // Its originating owner may review it as manager; other managers do not receive full records.
-  return {OR:[{userId},{offers:{none:{targetType:PRIME_MARKETPLACE,status:'open'}}}]};
+  return {OR:[{userId},{createdByUserId:userId,source:'prime-transfer'},{source:{not:'prime-transfer'},offers:{none:{targetType:PRIME_MARKETPLACE,status:'open'}}}]};
 }
 function locationArea(value) {
   const full=typeof value==='string'?value:value?.address||value?.name||'';
