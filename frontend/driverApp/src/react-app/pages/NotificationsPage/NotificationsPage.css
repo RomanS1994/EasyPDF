@@ -1,0 +1,4 @@
+.notificationsPage{display:grid;gap:12px}
+.notificationsPage-header{display:grid;gap:12px}
+@media(min-width:1024px){.notificationsPage{max-width:680px;margin-inline:auto;gap:16px}}
+@media(max-width:480px){.notificationsPage{gap:10px}}

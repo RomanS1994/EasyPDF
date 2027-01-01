@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createECDH,randomBytes} from 'node:crypto';
 import webpush from 'web-push';
-import {normalizeSubscription,deliverToDevice,pushPayload,enqueuePrimePush,registerDevice,drainPushQueue} from './push.js';
+import {normalizeSubscription,deliverToDevice,pushPayload,enqueuePrimePush,registerDevice,drainPushQueue,updatePushPreferences} from './push.js';
 import {importPrimeBooking,normalizePrimeBooking} from './prime-transfer-import.js';
 
 const key=createECDH('prime256v1');key.generateKeys();
@@ -31,6 +31,8 @@ test('actual web-push encryption generates a request without passenger data; tes
   });
   assert.equal(calls,1);
   assert.deepEqual(Object.keys(JSON.parse(payload)).sort(),['body','tag','title','url']);
+  assert.equal(JSON.parse(pushPayload('cs','test-booking',false,true)).silent,true);
+  assert.equal(JSON.parse(pushPayload('en','test',true,true)).url,'/settings/notifications');
 });
 const local=process.env.DOCTRA_PUSH_LOCAL_TEST_URL;
 test('real PostgreSQL: owner-only round-trip notification, duplicate idempotency, retry, logout cascade',{skip:!local},async()=>{
@@ -58,6 +60,22 @@ test('real PostgreSQL: owner-only round-trip notification, duplicate idempotency
     let sends=0;
     await Promise.all([drainPushQueue(db,{send:async()=>{sends++}}),drainPushQueue(db,{send:async()=>{sends++}})]);
     assert.equal(sends,1);assert.ok((await db.pushDelivery.findUnique({where:{id:pending.id}})).sentAt);
+    const denied=await updatePushPreferences(db,'push-other-session',oid,{orderNotifications:false,silent:true});
+    assert.equal(denied,null);
+    const quiet=await updatePushPreferences(db,'push-owner-session',oid,{orderNotifications:true,silent:true});
+    assert.equal(quiet.silent,true);
+    await db.$transaction(tx=>enqueuePrimePush(tx,owner.id,'quiet-1'));
+    let silentPayload=false;
+    await drainPushQueue(db,{send:async(device,payload)=>{silentPayload=JSON.parse(payload).silent===true&&device.silent;}});
+    assert.equal(silentPayload,true);
+    await db.$transaction(tx=>enqueuePrimePush(tx,owner.id,'skip-pending'));
+    await updatePushPreferences(db,'push-owner-session',oid,{orderNotifications:false,silent:true});
+    assert.equal(await db.$transaction(tx=>enqueuePrimePush(tx,owner.id,'skip-future')),0);
+    let mutedCall=0;
+    await drainPushQueue(db,{send:async()=>{mutedCall++}});
+    assert.equal(mutedCall,0);
+    const skipped=await db.pushDelivery.findFirst({where:{bookingId:'skip-pending'}});
+    assert.ok(skipped.failedAt);
     await db.session.delete({where:{id:'push-owner-session'}});
     assert.equal(await db.pushDevice.count({where:{id:oid}}),0);
     assert.equal(await db.pushDelivery.count({where:{id:pending.id}}),0);

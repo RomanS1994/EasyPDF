@@ -1,21 +1,22 @@
 import { getAuthContext } from '../auth/context.js';
 import { readJsonBody,sendJson,sendError } from '../lib/http.js';
 import { prisma } from '../db/prisma.js';
-import { normalizeSubscription,registerDevice,pushConfig,publicDeviceId,deliverToDevice,pushPayload } from '../services/push.js';
+import { normalizeSubscription,registerDevice,pushConfig,publicDeviceId,deliverToDevice,pushPayload,updatePushPreferences } from '../services/push.js';
 
 const testRate=new Map();
 export async function handlePushRoutes(request,response,{pathName}) {
-  if(!['/api/me/push/config','/api/me/push/subscribe','/api/me/push/unsubscribe','/api/me/push/test'].includes(pathName)) return false;
+  if(!['/api/me/push/config','/api/me/push/subscribe','/api/me/push/unsubscribe','/api/me/push/test','/api/me/push/preferences'].includes(pathName)) return false;
   const context=await getAuthContext(request,response);
   if(!context) return true;
   const config=pushConfig();
   const sessionId=context.session.id;
   if(request.method==='GET'&&pathName.endsWith('/config')) {
-    const devices=await prisma.pushDevice.findMany({where:{sessionId},select:{id:true}});
-    sendJson(response,200,{enabled:!!config,publicKey:config?.publicKey||null,deviceIds:devices.map(x=>x.id)});
+    const devices=await prisma.pushDevice.findMany({where:{sessionId},select:{id:true,orderNotifications:true,silent:true}});
+    sendJson(response,200,{enabled:!!config,publicKey:config?.publicKey||null,deviceIds:devices.map(x=>x.id),devices});
     return true;
   }
-  if(request.method!=='POST') {sendError(response,405,'Method not allowed');return true;}
+  const preferences=pathName.endsWith('/preferences');
+  if(request.method!==(preferences?'PATCH':'POST')) {sendError(response,405,'Method not allowed');return true;}
   let body;
   try {body=await readJsonBody(request);} catch {sendError(response,400,'Invalid request');return true;}
   if(pathName.endsWith('/subscribe')) {
@@ -27,6 +28,12 @@ export async function handlePushRoutes(request,response,{pathName}) {
   }
   if(typeof body.endpoint!=='string'||body.endpoint.length>2048){sendError(response,400,'Invalid endpoint');return true;}
   const id=publicDeviceId(body.endpoint);
+  if(preferences){
+    if(typeof body.orderNotifications!=='boolean'||typeof body.silent!=='boolean'){sendError(response,400,'Invalid notification preferences');return true;}
+    const updated=await updatePushPreferences(prisma,sessionId,id,body);
+    if(!updated){sendError(response,404,'Device not registered');return true;}
+    sendJson(response,200,updated);return true;
+  }
   if(pathName.endsWith('/unsubscribe')) {
     await prisma.pushDevice.deleteMany({where:{id,sessionId}});
     sendJson(response,200,{ok:true});return true;
@@ -38,7 +45,7 @@ export async function handlePushRoutes(request,response,{pathName}) {
   if(testRate.has(id)){sendError(response,429,'Wait before another test');return true;}
   testRate.set(id,Date.now()+30000);
   try {
-    await deliverToDevice(device,pushPayload(device.language,'test',true),config);
+    await deliverToDevice(device,pushPayload(device.language,'test',true,device.silent),config);
     sendJson(response,200,{ok:true});
   } catch(err) {
     if([404,410].includes(Number(err?.statusCode))) await prisma.pushDevice.deleteMany({where:{id,sessionId}});

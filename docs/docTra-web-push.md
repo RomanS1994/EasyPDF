@@ -7,3 +7,8 @@
 - Jobs retry transient errors with backoff; expired endpoints are removed. A push-service 2xx means accepted, not a guarantee of display on a physical device. No order has to be created to test the device.
 - Render free web service can sleep: a new Prime import wakes it, and jobs not completed before sleep resume at the next wake. No artificial keep-alive or paid plan change.
 - Tests: package unit tests cover Web Push encryption, host validation and source booking idempotency; isolated PostgreSQL integration test verifies owner-only enqueue, round trip one notification, replay, retry lease and logout cascade. Run the latter only against a fresh local synthetic database using the test's explicit guarded URL.
+
+## Notification preferences
+
+Open Settings → Notifications. Use the three checkboxes for device permission/registration, incoming Prime-Transfer bookings and quiet mode.
+The latter two preferences are stored against the authenticated device session. Turning off incoming bookings cancels its pending delivery jobs and prevents future enqueue; test notifications remain available. Quiet mode requests a visible notification with `silent: true` and normal urgency; sound behavior ultimately depends on the device/OS. Existing subscriptions retain enabled bookings and normal sound by default. No invisible background push is used.
