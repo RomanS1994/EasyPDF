@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import {useSelector} from 'react-redux';
 import {selectUser} from '@shared/features/auth/authSlice.js';
 
@@ -19,6 +19,7 @@ import '../HistoryPage/components/HistoryOrderCard/HistoryOrderCard.css';
 import {getDateKey} from '../shared/dateUtils.js';
 import {availableOrderCopy,relativePickupDay,routeMetrics,readSeenOffers,storeSeenOffers,addSeenOffer} from './availableOrderPresentation.js';
 import './AvailableOrdersPage.css';
+import {AvailableOrderConfirmation} from './AvailableOrderConfirmation.jsx';
 
 function getLocation(value) {
   if (!value) return '-';
@@ -225,9 +226,27 @@ export function AvailableOrdersPage() {
   const [skipOffer, { isLoading: isSkipping }] = useSkipOrderOfferMutation();
   const [actionState, setActionState] = useState({ offerId: '', action: '' });
   const [expandedOfferId, setExpandedOfferId] = useState('');
+  const [confirmation,setConfirmation]=useState(null);
+  const [confirming,setConfirming]=useState(false);
+  const confirmLock=useRef(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const offers = data?.offers || [];
+  const currentOffer=confirmation&&offers.find(o=>o.id===confirmation.offer.id&&o.orderId===confirmation.offer.orderId);
+  const available=Boolean(currentOffer&&!isError);
+  function requestConfirmation(action,offer){
+    if(confirmation||confirmLock.current||isAccepting||isSkipping)return;
+    setConfirmation({action,offer});
+  }
+  function closeConfirmation(){if(!confirmLock.current)setConfirmation(null);}
+  async function confirmAction(){
+    if(!confirmation||!available||confirmLock.current)return;
+    confirmLock.current=true;setConfirming(true);
+    try{
+      if(confirmation.action==='accept')await acceptAvailableOrder(currentOffer);
+      else await skipAvailableOrder(currentOffer);
+    }finally{setConfirmation(null);setConfirming(false);confirmLock.current=false;}
+  }
 
   async function acceptAvailableOrder(offer) {
     setMessage('');
@@ -299,13 +318,14 @@ export function AvailableOrdersPage() {
               language={language}
               now={now}
               onToggle={()=>{setExpandedOfferId(current=>current===offer.id?'':offer.id);setSeen(current=>({userId,ids:addSeenOffer(current.userId===userId?current.ids:readSeenOffers(userId),offer.id)}));}}
-              onAccept={acceptAvailableOrder}
-              onSkip={skipAvailableOrder}
+              onAccept={offer=>requestConfirmation('accept',offer)}
+              onSkip={offer=>requestConfirmation('skip',offer)}
               t={t}
             />
           ))}
         </div>
       ) : null}
+      {confirmation?<AvailableOrderConfirmation key={confirmation.offer.id+confirmation.action} action={confirmation.action} summary={getOfferOrderSummary(currentOffer||confirmation.offer,t)} available={available} busy={confirming||isAccepting||isSkipping} language={language} t={t} onCancel={closeConfirmation} onConfirm={confirmAction}/>:null}
     </section>
   );
 }
