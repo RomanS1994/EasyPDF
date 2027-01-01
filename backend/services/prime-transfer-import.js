@@ -61,7 +61,8 @@ export function normalizePrimeBooking(body, {usdToCzkRate} = {}) {
   const outboundPrice = returned ? money(body.totalTripPrice) : total;
   if (outboundPrice > total) throw new Error('Invalid return price allocation');
   const extras = body.extras || {};
-  const childSeats = {booster:count(extras.childSeats?.booster), child:count(extras.childSeats?.child), infant:count(extras.childSeats?.infant)};
+  const childSeatCounts = {booster:count(extras.childSeats?.booster), child:count(extras.childSeats?.child), infant:count(extras.childSeats?.infant)};
+  const childSeats = {enabled:Object.values(childSeatCounts).some(value=>value>0),...childSeatCounts};
   const passengers = count(extras.passengers);
   const luggageUnits = count(extras.luggageUnits);
   const cars = Array.isArray(body.cars) ? body.cars.slice(0,20).map(car=>({type:requiredText(car.type,80), count:count(car.count)})) : [];

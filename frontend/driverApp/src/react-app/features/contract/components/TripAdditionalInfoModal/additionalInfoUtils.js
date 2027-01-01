@@ -6,12 +6,8 @@ export function toCount(value) {
 export function normalizeChildSeats(value) {
   const source = value && typeof value === 'object' ? value : {};
 
-  return {
-    enabled: Boolean(source.enabled),
-    infant: toCount(source.infant),
-    child: toCount(source.child),
-    booster: toCount(source.booster),
-  };
+  const counts = { infant: toCount(source.infant), child: toCount(source.child), booster: toCount(source.booster) };
+  return { enabled: typeof source.enabled === 'boolean' ? source.enabled : Object.values(counts).some(count => count > 0), ...counts };
 }
 
 export function getChildSeatCount(value) {
