@@ -217,3 +217,59 @@
 
 .availableOrderPriority{font-size:12px;font-weight:700;color:#0f5fd7}
 .availableOrderPrivacy{font-size:12px;color:var(--muted);margin:0;line-height:1.4}
+
+/* Marketplace accordion: scan first, open only the order you want to inspect. */
+.availableOrdersList { gap: 8px; align-items: start; }
+.availableOrderCard {
+  display:block;
+  padding:0;
+  border-radius:16px;
+  overflow:hidden;
+  min-width:0;
+  box-shadow:0 4px 14px rgba(15,23,42,.06);
+}
+.availableOrderCard--expanded { border-color:rgba(15,95,215,.3); }
+.availableOrderSummary {
+  width:100%; min-width:0; display:grid;
+  grid-template-columns:38px minmax(0,1fr) auto 22px;
+  grid-template-areas:'icon main price chevron' 'route route route route';
+  gap:7px 8px; align-items:center;
+  padding:11px 12px; text-align:left; border:0; border-radius:0;
+  background:transparent; box-shadow:none; color:var(--text); cursor:pointer;
+}
+.availableOrderSummary:focus-visible { outline:2px solid var(--accent); outline-offset:-3px; }
+.availableOrderSummary .availableOrderCard-icon { grid-area:icon; width:38px;height:38px;border-radius:11px;color:#0f5fd7;background:#e6efff; }
+.availableOrderSummary .availableOrderCard-icon--premium { color:#99610e;background:#fff2d6; }
+.availableOrderSummary .availableOrderCard-icon svg { width:28px;height:24px; }
+.availableOrderSummary-main {grid-area:main;min-width:0;display:grid;gap:2px;}
+.availableOrderSummary-class {font-size:.92rem;font-weight:850;line-height:1.2;overflow-wrap:anywhere;}
+.availableOrderSummary-time {display:flex;align-items:center;gap:4px;color:var(--muted);font-size:.76rem;line-height:1.2;font-weight:650;white-space:nowrap;}
+.availableOrderSummary-time svg {flex:none;width:13px;height:13px;}
+.availableOrderSummary-price {grid-area:price;font-size:1.02rem;line-height:1.15;font-weight:900;color:#047857;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;}
+.availableOrderSummary-chevron {grid-area:chevron;display:grid;place-items:center;width:22px;height:22px;border-radius:7px;background:#eef4ff;color:var(--accent);}
+.availableOrderSummary-chevron svg {width:17px;height:17px;transform:rotate(90deg);transition:transform .18s ease;}
+.availableOrderSummary[aria-expanded='true'] .availableOrderSummary-chevron svg {transform:rotate(-90deg);}
+.availableOrderSummary-route {grid-area:route;position:relative;display:grid;gap:3px;min-width:0;}
+.availableOrderSummary-route::before {content:'';position:absolute;top:10px;bottom:10px;left:5px;border-left:1px dashed #94a3b8;}
+.availableOrderSummary-stop {display:flex;align-items:center;gap:8px;min-width:0;font-size:.81rem;font-weight:700;line-height:1.35;}
+.availableOrderSummary-stop > span:last-child {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.availableOrderSummary-dot {flex:none;width:11px;height:11px;border:2px solid #0f5fd7;border-radius:100%;background:#fff;z-index:1;}
+.availableOrderSummary-dot--destination {border-radius:3px;background:#0f766e;border-color:#0f766e;}
+.availableOrderSummary-seats,.availableOrderSummary .availableOrderPriority {grid-column:1/-1;justify-self:start;display:inline-flex;font-size:.72rem;font-weight:750;border-radius:999px;padding:3px 8px;line-height:1.2;}
+.availableOrderSummary-seats {color:#92400e;background:#fff3dc;}
+.availableOrderSummary .availableOrderPriority {color:#0f5fd7;background:#e9f1ff;}
+.availableOrderDetails {display:grid;gap:12px;padding:12px;border-top:1px solid var(--line);}
+.availableOrderDetails[hidden] {display:none;}
+.availableOrderDetails .availableOrderMeta {grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
+.availableOrderDetails .availableOrderMeta-comment {grid-column:1/-1;}
+.availableOrderDetails .availableOrderActions {grid-template-columns:1fr 1fr;}
+.availableOrderDetails .availableOrderRoute strong {font-size:.9rem;}
+@media (max-width:360px) {
+  .availableOrderSummary {grid-template-columns:32px minmax(0,1fr) auto 18px;gap:6px;padding:10px;}
+  .availableOrderSummary .availableOrderCard-icon {width:32px;height:32px;}
+  .availableOrderSummary .availableOrderCard-icon svg {width:24px;height:20px;}
+  .availableOrderSummary-time {font-size:.68rem;gap:2px;}
+  .availableOrderSummary-price {font-size:.91rem;}
+  .availableOrderSummary-chevron {width:18px;height:20px;}
+}
+@media (prefers-reduced-motion:reduce) {.availableOrderSummary-chevron svg {transition:none;}}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 
 import { RequestLoader, RequestLoadingState } from '@shared/app/components/RequestLoader/RequestLoader.jsx';
 import { SvgIcon } from '@shared/app/components/SvgIcon/SvgIcon.jsx';
@@ -10,6 +10,7 @@ import {
   useGetAvailableOrdersQuery,
   useSkipOrderOfferMutation,
 } from '../../features/orders/ordersApi.js';
+import { readOrderChildSeats } from '../../features/orders/components/OrderChildSeats/orderChildSeats.js';
 import { OrderChildSeats } from '../../features/orders/components/OrderChildSeats/OrderChildSeats.jsx';
 import { formatDateTime, getOrderTripTime } from '../HistoryPage/historyUtils.js';
 import './AvailableOrdersPage.css';
@@ -35,22 +36,46 @@ function getOfferOrderSummary(offer, t) {
     totalPrice: order.totalPrice || contractData.totalPrice || '-',
     sender: offer.fromUser?.name || offer.fromUser?.email || '-',
     createdBy: order.createdBy?.name || order.createdBy?.email || offer.createdByUser?.name || '-',
+    flightNumber: contractData.flightNumber || trip.flightNumber || '',
+    driverComment: contractData.comment || order.metadata?.primeTransfer?.note || '',
   };
 }
 
-function AvailableOrderCard({
+function VehicleIcon({ van, fallback }) {
+  if (fallback) return <SvgIcon name="calendar" />;
+  return van ? (
+    <svg viewBox="0 0 32 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M3 17V7a2 2 0 0 1 2-2h15l5 4 4 3v5h-3M12 17h8M3 17h3M3 12h26M12 5v7m8-7v7" />
+      <circle cx="9" cy="17" r="3"/><circle cx="23" cy="17" r="3"/>
+    </svg>
+  ) : (
+    <svg viewBox="0 0 32 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M3 17v-4l4-2 4-5h11l5 5 2 2v4h-3M12 17h8M3 17h3M7 11h20M16 6v5"/>
+      <circle cx="9" cy="17" r="3"/><circle cx="23" cy="17" r="3"/>
+    </svg>
+  );
+}
+
+export function AvailableOrderCard({
   actionState,
   isAccepting,
   isSkipping,
   offer,
   onAccept,
   onSkip,
+  expanded,
+  onToggle,
   t,
 }) {
   const summary = getOfferOrderSummary(offer, t);
   const marketplace=offer.targetType==='prime-marketplace';
   const carNames={'standart':'Standard',standard:'Standard',comfort:'Comfort',minivan:'Minivan',premium:'Premium','premium-minivan':'Premium Minivan'};
-  const vehicles=(offer.order?.vehicleTypes||offer.order?.metadata?.primeTransfer?.cars||[]).map(car=>`${carNames[car.type]||car.type} ×${car.count}`).filter(Boolean).join(' · ');
+  const cars=offer.order?.vehicleTypes||offer.order?.metadata?.primeTransfer?.cars||[];
+  const vehicles=cars.map(car=>`${carNames[car.type]||car.type} ×${car.count}`).filter(Boolean).join(' · ');
+  const van=cars.some(car=>String(car.type).includes('minivan'));
+  const premium=cars.some(car=>String(car.type).includes('premium'));
+  const childSeats=readOrderChildSeats(offer.order);
+  const detailId=useId();
   const passengers=Number(offer.order?.contractData?.passengers)||0;
   const luggage=Number(offer.order?.contractData?.trip?.luggageUnits||offer.order?.trip?.luggageUnits)||0;
   const isCurrentAccept = actionState.offerId === offer.id && actionState.action === 'accept';
@@ -64,30 +89,34 @@ function AvailableOrderCard({
   },[offer.isOriginator,offer.priorityUntil]);
 
   return (
-    <article className="availableOrderCard">
-      <header className="availableOrderCard-header">
-        <span className="availableOrderCard-icon" aria-hidden="true">
-          <SvgIcon name="calendar" />
+    <article className={`availableOrderCard${expanded?' availableOrderCard--expanded':''}`}>
+      <button className="availableOrderSummary" type="button" aria-expanded={expanded} aria-controls={detailId} onClick={onToggle}>
+        <span className={`availableOrderCard-icon${premium?' availableOrderCard-icon--premium':''}`}>
+          <VehicleIcon van={van} fallback={!vehicles} />
         </span>
-        <div className="availableOrderCard-titleBlock">
+        <span className="availableOrderSummary-main">
+          <span className="availableOrderSummary-class">{vehicles||summary.customerName}</span>
+          <span className="availableOrderSummary-time"><SvgIcon name="clock"/>{summary.tripTime}</span>
+        </span>
+        <span className="availableOrderSummary-price">{summary.totalPrice}</span>
+        <span className="availableOrderSummary-chevron"><SvgIcon name="chevron-right"/></span>
+        <span className="availableOrderSummary-route">
+          <span className="availableOrderSummary-stop"><span className="availableOrderSummary-dot"/><span>{summary.from}</span></span>
+          <span className="availableOrderSummary-stop"><span className="availableOrderSummary-dot availableOrderSummary-dot--destination"/><span>{summary.to}</span></span>
+        </span>
+        {marketplace&&childSeats.total>0?<span className="availableOrderSummary-seats">{t('contract.childSeatsSummary')} · {childSeats.total}</span>:null}
+        {marketplace&&offer.isOriginator&&seconds>0?<span className="availableOrderPriority">{t('availableOrders.priority',{seconds})}</span>:null}
+      </button>
+      <div id={detailId} className="availableOrderDetails" hidden={!expanded}>
+        <header className="availableOrderCard-titleBlock">
           <span>{summary.orderNumber}</span>
           <strong>{summary.customerName}</strong>
-          {offer.targetType==='prime-marketplace'&&offer.isOriginator&&seconds>0?<span className="availableOrderPriority">{t('availableOrders.priority',{seconds})}</span>:null}
+        </header>
+        <div className="availableOrderRoute">
+          <div><span>{t('contract.from')}</span><strong>{summary.from}</strong></div>
+          <SvgIcon name="route" />
+          <div><span>{t('contract.to')}</span><strong>{summary.to}</strong></div>
         </div>
-      </header>
-
-      <div className="availableOrderRoute">
-        <div>
-          <span>{t('contract.from')}</span>
-          <strong>{summary.from}</strong>
-        </div>
-        <SvgIcon name="route" />
-        <div>
-          <span>{t('contract.to')}</span>
-          <strong>{summary.to}</strong>
-        </div>
-      </div>
-
       <dl className="availableOrderMeta">
         <div>
           <dt>{t('contract.tripTime')}</dt>
@@ -103,10 +132,12 @@ function AvailableOrderCard({
           <dt>{t('availableOrders.sentBy')}</dt>
           <dd>{summary.sender}</dd>
         </div>
-        <div>
+        {summary.createdBy!==summary.sender?<div>
           <dt>{t('orderDispatch.createdBy')}</dt>
           <dd>{summary.createdBy}</dd>
-        </div>
+        </div>:null}
+        {summary.flightNumber?<div><dt>{t('contract.flightNumber')}</dt><dd>{summary.flightNumber}</dd></div>:null}
+        {summary.driverComment&&(!marketplace||offer.isOriginator)?<div className="availableOrderMeta-comment"><dt>{t('contract.driverComment')}</dt><dd>{summary.driverComment}</dd></div>:null}
       </dl>
 
       {offer.targetType==='prime-marketplace'?<OrderChildSeats order={offer.order}/>:null}
@@ -143,6 +174,7 @@ function AvailableOrderCard({
           )}
         </button>
       </div>
+      </div>
     </article>
   );
 }
@@ -161,6 +193,7 @@ export function AvailableOrdersPage() {
   const [acceptOffer, { isLoading: isAccepting }] = useAcceptOrderOfferMutation();
   const [skipOffer, { isLoading: isSkipping }] = useSkipOrderOfferMutation();
   const [actionState, setActionState] = useState({ offerId: '', action: '' });
+  const [expandedOfferId, setExpandedOfferId] = useState('');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const offers = data?.offers || [];
@@ -230,6 +263,8 @@ export function AvailableOrdersPage() {
               isAccepting={isAccepting}
               isSkipping={isSkipping}
               offer={offer}
+              expanded={expandedOfferId===offer.id}
+              onToggle={()=>setExpandedOfferId(current=>current===offer.id?'':offer.id)}
               onAccept={acceptAvailableOrder}
               onSkip={skipAvailableOrder}
               t={t}
