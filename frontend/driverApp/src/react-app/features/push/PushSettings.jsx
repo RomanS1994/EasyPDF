@@ -87,15 +87,15 @@ export function PushSettings(){
     <>
       <label className="pushSettings-option">
         <span className="pushSettings-option-copy"><strong>{t.title}</strong><span>{t.desc}</span></span>
-        <input type="checkbox" checked={enabled} disabled={busy||!registration} onChange={event=>event.target.checked?enable():disable()}/>
+        <span className="pushSettings-switch"><input type="checkbox" role="switch" checked={enabled} disabled={busy||!registration} onChange={event=>event.target.checked?enable():disable()}/><span className="pushSettings-switch-track" aria-hidden="true"/></span>
       </label>
       <label className="pushSettings-option">
         <span className="pushSettings-option-copy"><strong>{t.orderTitle}</strong><span>{t.orderDesc}</span></span>
-        <input type="checkbox" checked={enabled&&preferences.orderNotifications} disabled={busy||!enabled} onChange={event=>updatePreferences({orderNotifications:event.target.checked})}/>
+        <span className="pushSettings-switch"><input type="checkbox" role="switch" checked={enabled&&preferences.orderNotifications} disabled={busy||!enabled} onChange={event=>updatePreferences({orderNotifications:event.target.checked})}/><span className="pushSettings-switch-track" aria-hidden="true"/></span>
       </label>
       <label className="pushSettings-option">
         <span className="pushSettings-option-copy"><strong>{t.silentTitle}</strong><span>{t.silentDesc}</span></span>
-        <input type="checkbox" checked={enabled&&preferences.silent} disabled={busy||!enabled} onChange={event=>updatePreferences({silent:event.target.checked})}/>
+        <span className="pushSettings-switch"><input type="checkbox" role="switch" checked={enabled&&preferences.silent} disabled={busy||!enabled} onChange={event=>updatePreferences({silent:event.target.checked})}/><span className="pushSettings-switch-track" aria-hidden="true"/></span>
       </label>
       <button type="button" className="pushSettings-primary" disabled={busy||!enabled} onClick={sendTest}>{t.test}</button>
     </>}
