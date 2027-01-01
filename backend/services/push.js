@@ -1,6 +1,6 @@
 import { randomUUID, createHash, ECDH } from 'node:crypto';
 import webpush from 'web-push';
-import { PRIME_PRIORITY_MS, marketplaceIsOpenForUser } from './prime-marketplace.js';
+import { PRIME_PRIORITY_MS, marketplaceAvailability } from './prime-marketplace.js';
 
 const HASH = str => createHash('sha256').update(str).digest('hex');
 const langs = new Set(['uk','en','cs']);
@@ -84,8 +84,8 @@ export async function drainPushQueue(db, {send=deliverToDevice, now=new Date(),l
       return;
     }
     try {
-      const available=job.marketplaceOnly?await marketplaceIsOpenForUser(db,job.bookingId,device.session.user,now):true;
-      if(!available){await db.pushDelivery.updateMany({where:{id},data:{failedAt:new Date(),leaseUntil:null}});return;}
+      const state=job.marketplaceOnly?await marketplaceAvailability(db,job.bookingId,device.session.user,now):{available:true,retryAt:null};
+      if(!state.available){await db.pushDelivery.updateMany({where:{id},data:state.retryAt?{nextAttempt:state.retryAt,leaseUntil:null}:{failedAt:new Date(),leaseUntil:null}});return;}
       await send(device,pushPayload(device.language,job.bookingId,false,device.silent));
       await db.pushDelivery.updateMany({where:{id},data:{sentAt:new Date(),leaseUntil:null}});
     } catch(err) {

@@ -12,7 +12,7 @@ import {
 } from './flight-status-refresh.js';
 import { normalizeUserProfile } from './profiles.js';
 import { requireTeamFeatureAccess } from './team-access.js';
-import { PRIME_MARKETPLACE, marketplaceVisible, marketplaceQuery, publicMarketplaceOrder } from './prime-marketplace.js';
+import { PRIME_MARKETPLACE, PRIME_PRIORITY_MS, marketplaceVisible, marketplaceQuery, publicMarketplaceOrder } from './prime-marketplace.js';
 import { normalizeText, nowIso } from '../validation/common.js';
 
 export const ORDER_OFFER_STATUS = {
@@ -538,7 +538,7 @@ export function sanitizeAvailableOrderOffer(offer, options = {}) {
     updatedAt: toIsoString(offer.updatedAt),
     fromUser: market && !isOriginator ? {name:'Prime-Transfer'} : sanitizeBasicUser(offer.fromUser),
     createdByUser: market && !isOriginator ? {name:'Prime-Transfer'} : sanitizeBasicUser(offer.createdByUser),
-    ...(market ? { priorityUntil: new Date(new Date(offer.createdAt).getTime()+30000).toISOString(), isOriginator } : {}),
+    ...(market ? { priorityUntil: new Date(new Date(offer.createdAt).getTime()+PRIME_PRIORITY_MS).toISOString(), isOriginator } : {}),
     order: market && !isOriginator ? publicMarketplaceOrder(offer.order) : sanitizeOrderRecord(offer.order, options),
   };
 }
