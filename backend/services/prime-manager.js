@@ -106,10 +106,14 @@ export async function dashboard(db,ownerId){
   const orders=owned.map(o=>managerOrder({...o,managerSyncDeliveries:[syncBy.get(o.id)].filter(Boolean)},ownerId));
   const byId=new Map(orders.map(o=>[o.id,o]));
   const history=logs.map(l=>({id:l.id,orderId:l.entityId,orderNumber:byId.get(l.entityId)?.orderNumber||'',date:iso(l.createdAt),action:l.action,reason:str(l.meta?.reason,500),description:str(l.meta?.description,400),...(l.action.startsWith('prime.manager.')?{before:l.before,after:l.after}:{})}));
-  // Only actual contracted Prime drivers' tax data. A driver directory for future
-  // assignments is deliberately limited to those who already accepted a Prime job.
-  const driverIds=new Set(orders.filter(o=>o.driver).map(o=>o.driver.id));
-  const directory=drivers.filter(d=>driverIds.has(d.id)).map(d=>managerDriver(d));
+  // The directory is limited to drivers actually assigned to trusted Prime orders.
+  // Eligibility for future offers is separate: an admin/owner can accept a Prime
+  // order too, and the accepted assignment contains the actual vehicle details.
+  const directoryById=new Map();
+  const assigned=orders.filter(o=>o.driver?.id).sort((a,b)=>
+    String(b.confirmedAt||b.createdAt||b.updatedAt).localeCompare(String(a.confirmedAt||a.createdAt||a.updatedAt)));
+  for(const order of assigned)if(!directoryById.has(order.driver.id))directoryById.set(order.driver.id,order.driver);
+  const directory=[...directoryById.values()].sort((a,b)=>a.name.localeCompare(b.name));
   return {orders,drivers:directory,eligibleDrivers:drivers.map(d=>({id:d.id,name:str(d.name,160),vehicle:'',plate:str(d.profile?.driver?.spz,40)})),summary:summarizeOrders(orders),history,hasMore:records.length===1000||archives.length===1000};
 }
 export function normalizeChanges(input,order){
