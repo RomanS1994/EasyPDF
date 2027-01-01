@@ -37,20 +37,29 @@ export async function registerDevice(db, sessionId, data) {
   });
   return id;
 }
+export async function updatePushPreferences(db,sessionId,id,body) {
+  if(typeof body.orderNotifications!=='boolean'||typeof body.silent!=='boolean') throw new TypeError('Invalid notification preferences');
+  return db.$transaction(async tx=>{
+    const updated=await tx.pushDevice.updateMany({where:{id,sessionId},data:{orderNotifications:body.orderNotifications,silent:body.silent}});
+    if(!updated.count) return null;
+    if(!body.orderNotifications) await tx.pushDelivery.updateMany({where:{deviceId:id,sentAt:null,failedAt:null},data:{failedAt:new Date(),leaseUntil:null}});
+    return tx.pushDevice.findFirst({where:{id,sessionId},select:{id:true,orderNotifications:true,silent:true}});
+  });
+}
 export async function enqueuePrimePush(tx, ownerId, bookingId) {
-  const devices=await tx.pushDevice.findMany({where:{session:{userId:ownerId,expiresAt:{gt:new Date()},user:{deletedAt:null}}},select:{id:true}});
+  const devices=await tx.pushDevice.findMany({where:{orderNotifications:true,session:{userId:ownerId,expiresAt:{gt:new Date()},user:{deletedAt:null}}},select:{id:true}});
   if(devices.length) await tx.pushDelivery.createMany({data:devices.map(({id})=>({id:randomUUID(),bookingId,deviceId:id})),skipDuplicates:true});
   return devices.length;
 }
-export function pushPayload(language,bookingId,test=false) {
+export function pushPayload(language,bookingId,test=false,silent=false) {
   const body=test?{uk:'Сповіщення працюють.',en:'Notifications are working.',cs:'Oznámení fungují.'}:{uk:'Нове замовлення з Prime-Transfer. Відкрий DocTra.',en:'New Prime-Transfer booking. Open DocTra.',cs:'Nová objednávka z Prime-Transfer. Otevřete DocTra.'};
-  return JSON.stringify({title:'DocTra',body:body[language]||body.uk,tag:test?'doctra-test-'+randomUUID():'prime-'+bookingId,url:test?'/settings':'/orders'});
+  return JSON.stringify({title:'DocTra',body:body[language]||body.uk,tag:test?'doctra-test-'+randomUUID():'prime-'+bookingId,url:test?'/settings/notifications':'/orders',...(silent?{silent:true}:{})});
 }
 export async function deliverToDevice(device, payload, config=pushConfig(), send=webpush.sendNotification) {
   if(!config) throw new Error('Push not configured');
   // Validate again at delivery boundary; never send to an arbitrary host or expose passenger details.
   const sub=normalizeSubscription({subscription:{endpoint:device.endpoint,keys:{p256dh:device.p256dh,auth:device.auth}}});
-  return send({endpoint:sub.endpoint,keys:{p256dh:sub.p256dh,auth:sub.auth}},payload,{vapidDetails:config,TTL:3600,timeout:10000,urgency:'high',contentEncoding:'aes128gcm'});
+  return send({endpoint:sub.endpoint,keys:{p256dh:sub.p256dh,auth:sub.auth}},payload,{vapidDetails:config,TTL:3600,timeout:10000,urgency:device.silent?'normal':'high',contentEncoding:'aes128gcm'});
 }
 export async function drainPushQueue(db, {send=deliverToDevice, now=new Date(),limit=20}={}) {
   if (!pushConfig() && send===deliverToDevice) return 0;
@@ -68,8 +77,12 @@ export async function drainPushQueue(db, {send=deliverToDevice, now=new Date(),l
       await db.pushDevice.deleteMany({where:{id:device.id,sessionId:device.sessionId}});
       continue;
     }
+    if(!device.orderNotifications){
+      await db.pushDelivery.updateMany({where:{id},data:{failedAt:new Date(),leaseUntil:null}});
+      continue;
+    }
     try {
-      await send(device,pushPayload(device.language,job.bookingId));
+      await send(device,pushPayload(device.language,job.bookingId,false,device.silent));
       await db.pushDelivery.updateMany({where:{id},data:{sentAt:new Date(),leaseUntil:null}});
     } catch(err) {
       const status=Number(err?.statusCode);

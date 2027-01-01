@@ -1,13 +1,14 @@
 import {useEffect,useState} from 'react';
 import {useI18n} from '@shared/app/i18n/useI18n.js';
-import {usePushConfigQuery,useSubscribePushMutation,useUnsubscribePushMutation,useTestPushMutation} from './pushApi.js';
+import {usePushConfigQuery,useSubscribePushMutation,useUnsubscribePushMutation,useTestPushMutation,useUpdatePushPreferencesMutation} from './pushApi.js';
 import './PushSettings.css';
 
 const strings={
- uk:{title:'Push-сповіщення',desc:'Нові бронювання Prime-Transfer, навіть коли DocTra закрита.',install:'На iPhone відкрий DocTra у Safari → Поділитися → На початковий екран → Відкрити як вебпрограму. Потім відкрий DocTra з іконки.',unsupported:'Цей браузер не підтримує push-сповіщення.',unavailable:'Сервер сповіщень тимчасово недоступний.',checking:'Перевірка підключення…',enable:'Увімкнути сповіщення',disable:'Вимкнути',test:'Тестове сповіщення',enabled:'Сповіщення увімкнено на цьому пристрої.',denied:'Дозволь сповіщення в налаштуваннях iPhone або браузера.',failed:'Не вдалося виконати дію. Спробуй ще раз.',testSent:'Тест відправлено. Перевір центр сповіщень.',disabled:'Сповіщення вимкнено.'},
- en:{title:'Push notifications',desc:'New Prime-Transfer bookings even when DocTra is closed.',install:'On iPhone, open DocTra in Safari → Share → Add to Home Screen → Open as Web App. Then open DocTra from its icon.',unsupported:'This browser does not support push notifications.',unavailable:'Notification server is temporarily unavailable.',checking:'Checking connection…',enable:'Enable notifications',disable:'Disable',test:'Test notification',enabled:'Notifications enabled on this device.',denied:'Allow notifications in iPhone or browser settings.',failed:'Unable to complete the action. Try again.',testSent:'Test sent. Check Notification Centre.',disabled:'Notifications disabled.'},
- cs:{title:'Push oznámení',desc:'Nové objednávky Prime-Transfer i při zavřené aplikaci DocTra.',install:'Na iPhonu otevřete DocTra v Safari → Sdílet → Přidat na plochu → Otevřít jako webovou aplikaci. Pak otevřete DocTra z ikony.',unsupported:'Tento prohlížeč nepodporuje push oznámení.',unavailable:'Server oznámení je dočasně nedostupný.',checking:'Kontrola připojení…',enable:'Zapnout oznámení',disable:'Vypnout',test:'Testovací oznámení',enabled:'Oznámení na tomto zařízení zapnuta.',denied:'Povolte oznámení v nastavení iPhonu nebo prohlížeče.',failed:'Akci se nepodařilo dokončit. Zkuste to znovu.',testSent:'Test odeslán. Zkontrolujte centrum oznámení.',disabled:'Oznámení vypnuta.'}
+ uk:{menuTitle:'Сповіщення',menuDesc:'Push, нові замовлення, тихий режим',orderTitle:'Нові замовлення',orderDesc:'Отримувати повідомлення про бронювання Prime-Transfer.',silentTitle:'Тихий режим',silentDesc:'Показувати сповіщення без звуку та вібрації, якщо телефон підтримує цей режим.',saved:'Налаштування збережено.',title:'Push-сповіщення',desc:'Нові бронювання Prime-Transfer, навіть коли DocTra закрита.',install:'На iPhone відкрий DocTra у Safari → Поділитися → На початковий екран → Відкрити як вебпрограму. Потім відкрий DocTra з іконки.',unsupported:'Цей браузер не підтримує push-сповіщення.',unavailable:'Сервер сповіщень тимчасово недоступний.',checking:'Перевірка підключення…',enable:'Увімкнути сповіщення',disable:'Вимкнути',test:'Тестове сповіщення',enabled:'Сповіщення увімкнено на цьому пристрої.',denied:'Дозволь сповіщення в налаштуваннях iPhone або браузера.',failed:'Не вдалося виконати дію. Спробуй ще раз.',testSent:'Тест відправлено. Перевір центр сповіщень.',disabled:'Сповіщення вимкнено.'},
+ en:{menuTitle:'Notifications',menuDesc:'Push, new bookings, quiet mode',orderTitle:'New bookings',orderDesc:'Receive alerts for Prime-Transfer bookings.',silentTitle:'Quiet mode',silentDesc:'Show notifications without sound or vibration when supported by your device.',saved:'Preferences saved.',title:'Push notifications',desc:'New Prime-Transfer bookings even when DocTra is closed.',install:'On iPhone, open DocTra in Safari → Share → Add to Home Screen → Open as Web App. Then open DocTra from its icon.',unsupported:'This browser does not support push notifications.',unavailable:'Notification server is temporarily unavailable.',checking:'Checking connection…',enable:'Enable notifications',disable:'Disable',test:'Test notification',enabled:'Notifications enabled on this device.',denied:'Allow notifications in iPhone or browser settings.',failed:'Unable to complete the action. Try again.',testSent:'Test sent. Check Notification Centre.',disabled:'Notifications disabled.'},
+ cs:{menuTitle:'Oznámení',menuDesc:'Push, nové objednávky, tichý režim',orderTitle:'Nové objednávky',orderDesc:'Dostávat oznámení o objednávkách Prime-Transfer.',silentTitle:'Tichý režim',silentDesc:'Zobrazovat oznámení bez zvuku a vibrací, pokud to zařízení podporuje.',saved:'Nastavení uloženo.',title:'Push oznámení',desc:'Nové objednávky Prime-Transfer i při zavřené aplikaci DocTra.',install:'Na iPhonu otevřete DocTra v Safari → Sdílet → Přidat na plochu → Otevřít jako webovou aplikaci. Pak otevřete DocTra z ikony.',unsupported:'Tento prohlížeč nepodporuje push oznámení.',unavailable:'Server oznámení je dočasně nedostupný.',checking:'Kontrola připojení…',enable:'Zapnout oznámení',disable:'Vypnout',test:'Testovací oznámení',enabled:'Oznámení na tomto zařízení zapnuta.',denied:'Povolte oznámení v nastavení iPhonu nebo prohlížeče.',failed:'Akci se nepodařilo dokončit. Zkuste to znovu.',testSent:'Test odeslán. Zkontrolujte centrum oznámení.',disabled:'Oznámení vypnuta.'}
 };
+export const notificationCopy=language=>strings[language]||strings.uk;
 const ios=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 const installed=window.matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
 const supported='serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
@@ -22,9 +23,9 @@ async function endpointId(endpoint) {
 }
 export function PushSettings(){
   const {language}=useI18n();
-  const t=strings[language]||strings.uk;
+  const t=notificationCopy(language);
   const {data:config,isLoading,isError,refetch}=usePushConfigQuery(undefined,{refetchOnMountOrArgChange:true});
-  const [subscribe]=useSubscribePushMutation(),[unsubscribe]=useUnsubscribePushMutation(),[test]=useTestPushMutation();
+  const [subscribe]=useSubscribePushMutation(),[unsubscribe]=useUnsubscribePushMutation(),[test]=useTestPushMutation(),[changePreferences]=useUpdatePushPreferencesMutation();
   const [device,setDevice]=useState(null),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
   const [permission,setPermission]=useState(supported?Notification.permission:'default');
   const [registration,setRegistration]=useState(null);
@@ -40,6 +41,15 @@ export function PushSettings(){
     return()=>{active=false;};
   },[]);
   const enabled=permission==='granted'&&!!device&&!!config?.deviceIds?.includes(device.id);
+  const preferences=config?.devices?.find(d=>d.id===device?.id)||{orderNotifications:true,silent:false};
+  async function updatePreferences(next){
+    if(!enabled)return;
+    setBusy(true);setMessage('');
+    try {
+      await changePreferences({endpoint:device.sub.endpoint,orderNotifications:preferences.orderNotifications,silent:preferences.silent,...next}).unwrap();
+      await refetch();setMessage(t.saved);
+    }catch{await refetch();setMessage(t.failed);}finally{setBusy(false);}
+  }
   async function enable(){
     setBusy(true);setMessage('');
     try{
@@ -71,13 +81,24 @@ export function PushSettings(){
     try{await test({endpoint:device.sub.endpoint}).unwrap();setMessage(t.testSent);}
     catch{await refetch();setMessage(t.failed);}finally{setBusy(false);}
   }
-  return <section className="screenCard settingsPage-card pushSettings">
-    <div className="compactHeader"><h2>{t.title}</h2><p>{t.desc}</p></div>
-    {ios&&!installed?<p>{t.install}</p>:!supported?<p>{t.unsupported}</p>:isLoading?<p>{t.checking}</p>:isError||registrationFailed||!config?.enabled?<p>{t.unavailable}</p>:permission==='denied'?<p>{t.denied}</p>:
-      <div className="pushSettings-actions">
-        {enabled?<><p>{t.enabled}</p><button type="button" className="pushSettings-primary" disabled={busy} onClick={sendTest}>{t.test}</button><button type="button" className="pushSettings-secondary" disabled={busy} onClick={disable}>{t.disable}</button></>:
-          <button type="button" className="pushSettings-primary" disabled={busy||!registration} onClick={enable}>{registration?t.enable:t.checking}</button>}
-      </div>}
+  const ready=supported&&(!ios||installed)&&!isLoading&&!isError&&!registrationFailed&&config?.enabled&&permission!=='denied';
+  return <section className="screenCard pushSettings">
+    {!ready?<><div className="compactHeader"><h2>{t.title}</h2><p>{t.desc}</p></div><p>{ios&&!installed?t.install:!supported?t.unsupported:isLoading?t.checking:permission==='denied'?t.denied:t.unavailable}</p></>:
+    <>
+      <label className="pushSettings-option">
+        <span className="pushSettings-option-copy"><strong>{t.title}</strong><span>{t.desc}</span></span>
+        <input type="checkbox" checked={enabled} disabled={busy||!registration} onChange={event=>event.target.checked?enable():disable()}/>
+      </label>
+      <label className="pushSettings-option">
+        <span className="pushSettings-option-copy"><strong>{t.orderTitle}</strong><span>{t.orderDesc}</span></span>
+        <input type="checkbox" checked={enabled&&preferences.orderNotifications} disabled={busy||!enabled} onChange={event=>updatePreferences({orderNotifications:event.target.checked})}/>
+      </label>
+      <label className="pushSettings-option">
+        <span className="pushSettings-option-copy"><strong>{t.silentTitle}</strong><span>{t.silentDesc}</span></span>
+        <input type="checkbox" checked={enabled&&preferences.silent} disabled={busy||!enabled} onChange={event=>updatePreferences({silent:event.target.checked})}/>
+      </label>
+      <button type="button" className="pushSettings-primary" disabled={busy||!enabled} onClick={sendTest}>{t.test}</button>
+    </>}
     {message?<p role="status">{message}</p>:null}
   </section>;
 }
