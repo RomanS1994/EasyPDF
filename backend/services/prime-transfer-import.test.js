@@ -19,6 +19,16 @@ test('return ride preserves original local pickup, two legs, exact sum and no in
  assert.equal(b.legs[0].totalPrice,'45.00 EUR');
  assert.equal(b.legs[1].totalPrice,'45.00 EUR');
 });
+test('optional source route metrics preserved for both legs without inventing fields',()=>{
+ const b=normalizePrimeBooking({...source,trip:{...source.trip,distance:{value:20400,text:'20 km'},duration:{value:2100,text:'35 min'}}});
+ assert.equal(b.legs[0].contractData.trip.distanceMeters,20400);
+ assert.equal(b.legs[0].contractData.trip.durationSeconds,2100);
+ assert.equal(b.legs[1].contractData.trip.distanceMeters,20400);
+ assert.equal(b.legs[1].contractData.trip.routeMetricsEstimate,true);
+ const invalid=normalizePrimeBooking({...source,trip:{...source.trip,distance:{value:'bogus'},duration:{value:-1}}});
+ assert.equal(invalid.legs[0].contractData.trip.distanceMeters,undefined);
+ assert.equal(invalid.legs[0].contractData.trip.durationSeconds,undefined);
+});
 test('one-way UTC instant converts to Prague time and price matches',()=>{
  const b=normalizePrimeBooking({...source,trip:{...source.trip,localTime:undefined},returnTrip:false,totalOrderPrice:45,currency:'CZK'});
  assert.equal(b.legs.length,1);

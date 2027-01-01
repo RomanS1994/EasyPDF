@@ -6,7 +6,7 @@ import {acceptOrderOffer,countAvailableOrderOffers,listAvailableOrderOffers,skip
 import {normalizePrimeBooking,importPrimeBooking} from './prime-transfer-import.js';
 import {enqueuePrimePush,drainPushQueue,registerDevice,normalizeSubscription} from './push.js';
 
-const sample={id:'111111111111111111111111',orderNumber:'TEST-MARKET',customer:{name:'PRIVATE CUSTOMER',email:'private@example.invalid',phone:'123456789'},currency:'EUR',totalOrderPrice:90,totalTripPrice:45,trip:{from:'Street 123, 123 45 City, Czechia',to:'Hotel 345, 234 56 City B, Czechia',time:'2027-01-03T10:00:00Z'},extras:{passengers:3,childSeats:{infant:1,booster:2}},note:'PRIVATE NOTE'};
+const sample={id:'111111111111111111111111',orderNumber:'TEST-MARKET',customer:{name:'PRIVATE CUSTOMER',email:'private@example.invalid',phone:'123456789'},currency:'EUR',totalOrderPrice:90,totalTripPrice:45,trip:{from:'Street 123, 123 45 City, Czechia',to:'Hotel 345, 234 56 City B, Czechia',time:'2027-01-03T10:00:00Z',distance:{value:20400,text:'20 km'},duration:{value:2100,text:'35 min'}},flightNumber:'LH1690',extras:{passengers:3,childSeats:{infant:1,booster:2}},note:'PRIVATE NOTE'};
 test('30-second server gate: only originator immediately, all drivers at boundary',()=>{
   const createdAt=new Date('2027-01-01T10:00:00Z');
   const offer={targetType:PRIME_MARKETPLACE,status:'open',fromUserId:'owner',createdAt};
@@ -24,6 +24,15 @@ test('unclaimed marketplace preview excludes contact, driver notes, exact street
   assert.equal(preview.contractData.trip.childSeats.booster,2);
   assert.equal(preview.contractData.passengers,3);
   assert.equal(preview.vehicleTypes[0].type,'minivan');
+  const operational=publicMarketplaceOrder({...order,contractData:{...order.contractData,flightNumber:'LH1690',trip:{...order.contractData.trip,distanceMeters:20400,durationSeconds:2100,routeMetricsEstimate:true}}});
+  assert.equal(operational.contractData.flightNumber,'LH 1690');
+  assert.equal(operational.contractData.trip.distanceMeters,20400);
+  assert.equal(operational.contractData.trip.durationSeconds,2100);
+  assert.equal(operational.contractData.trip.routeMetricsEstimate,true);
+  const unsafe=publicMarketplaceOrder({...order,contractData:{...order.contractData,flightNumber:'Private: contact 123456789',trip:{...order.contractData.trip,distanceMeters:'private@example.invalid'}}});
+  assert.equal(unsafe.contractData.flightNumber,undefined);
+  assert.equal(unsafe.contractData.trip.distanceMeters,undefined);
+  assert.ok(!JSON.stringify(unsafe).includes('private@example.invalid'));
 });
 const local=process.env.DOCTRA_PUSH_LOCAL_TEST_URL;
 test('real PostgreSQL marketplace: delayed visibility/push, no premature claim, one winner, no stale broadcast, no return to own orders',{skip:!local},async()=>{
@@ -60,7 +69,7 @@ test('real PostgreSQL marketplace: delayed visibility/push, no premature claim, 
     assert.equal(await countAvailableOrderOffers(db,a,{now:after}),1);
     assert.equal(await countAvailableOrderOffers(db,b,{now:after}),1);
     assert.equal(await countAvailableOrderOffers(db,users['market-admin'],{now:after}),0);
-    assert.equal(initial.length,1);const offer=initial[0];
+    assert.equal(initial.length,1);const offer=initial[0];assert.equal(offer.order.contractData.trip.distanceMeters,20400);assert.equal(offer.order.contractData.trip.durationSeconds,2100);
     assert.equal(await db.order.count({where:{userId:owner.id,offers:{none:{status:'open'}}}}),0);
     assert.equal((await listAvailableOrderOffers(db,a,{now:before})).length,0);
     assert.equal((await listAvailableOrderOffers(db,a,{now:after})).length,1);
@@ -85,6 +94,7 @@ test('real PostgreSQL marketplace: delayed visibility/push, no premature claim, 
     assert.deepEqual(delivered.slice(1).map(x=>x[0]).sort(),['market-a','market-b','market-owner']);
     const [available]=await listAvailableOrderOffers(db,a,{now:secondAfter});
     assert.equal(available.order.customer.name,'Prime-Transfer');
+    assert.equal(available.order.contractData.trip.distanceMeters,20400);assert.equal(available.order.contractData.trip.durationSeconds,2100);assert.equal(available.order.contractData.flightNumber,'LH 1690');
     assert.ok(!JSON.stringify(available).includes('private@example.invalid'));
     const races=await Promise.allSettled([a,b].map(actor=>db.$transaction(tx=>acceptOrderOffer(tx,{actor,orderId:available.orderId,offerId:available.id,now:secondAfter}))));
     assert.equal(races.filter(x=>x.status==='fulfilled').length,1);
