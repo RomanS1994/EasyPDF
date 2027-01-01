@@ -9,15 +9,15 @@ import { SessionNotice } from '../../components/SessionNotice/SessionNotice.jsx'
 import { selectToken, selectUser } from '../../../features/auth/authSlice.js';
 import './AppLayout.css';
 
-export function AppLayout({ children }) {
+export function AppLayout({ children, standalone = false }) {
   const location = useLocation();
   const token = useSelector(selectToken);
   const user = useSelector(selectUser);
-  const showBottomTabs = Boolean(token && user);
+  const showBottomTabs = Boolean(token && user && !standalone);
   const isHomeScreen = location.pathname === '/' && showBottomTabs;
   const layoutClassName = [
     'appLayout',
-    'appLayout--workspace',
+    standalone ? 'appLayout--standalone' : 'appLayout--workspace',
     showBottomTabs ? 'appLayout--withNav' : '',
     isHomeScreen ? 'appLayout--home' : '',
   ].filter(Boolean).join(' ');

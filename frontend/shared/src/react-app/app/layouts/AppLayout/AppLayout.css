@@ -127,3 +127,12 @@
     padding-bottom: 0;
   }
 }
+
+/* Dedicated owner workspaces retain session/error handling without the driver's shell. */
+.appLayout--standalone .appLayout-workspaceBody,
+.appLayout--standalone .pageContainer {
+  width: 100%;
+  max-width: none;
+  padding: 0;
+  margin: 0;
+}

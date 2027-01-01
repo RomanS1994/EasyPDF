@@ -82,3 +82,49 @@
 .pmDialog select{width:100%;border:1px solid var(--pm-border);border-radius:10px;padding:9px 10px;background:var(--pm-surface);color:var(--text);font:inherit;font-size:16px}
 .pmForm .pmCheck{display:flex;align-items:center;gap:8px;line-height:1.4}
 .pmForm .pmCheck input{width:19px;min-height:19px;flex-shrink:0;accent-color:#3163a4}
+
+/* Prime-Transfer's own CRM workspace: no driver-app navigation. */
+.pmPage{display:flex;flex-direction:column;gap:0;max-width:none;min-height:100dvh;background:#f4f6fa;color:#17233a;--text:#17233a;--muted:#64748b;--pm-surface:#fff;--pm-border:#e1e6ef;--pm-soft:#eef3f8;--pm-blue:#284d79}
+.pmHeader{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:81px;background:linear-gradient(114deg,#17263c,#243f60);color:#fff;border:0;border-bottom:1px solid #d5deea;border-radius:0;padding:16px 18px;position:relative}
+.pmBrand{display:flex;align-items:center;gap:11px;min-width:0}
+.pmHeader .pmIconBox{width:43px;height:43px;background:#ffffff20;border:1px solid #ffffff33;color:#fff}
+.pmHeader h1{font-size:clamp(19px,4.4vw,25px);color:#fff;letter-spacing:-.035em;font-weight:800;white-space:nowrap}
+.pmHeader p{font-size:11px;letter-spacing:.045em;font-weight:550;margin:3px 0 0;color:#d0dbe8}
+.pmHeader .pmBack{display:flex;align-items:center;justify-content:center;gap:5px;border:1px solid #ffffff33;border-radius:10px;padding:8px 11px;color:#fff;font-size:12px;line-height:1.2;font-weight:650;flex-shrink:0;min-height:40px;text-align:center;background:#ffffff0b}
+.pmHeader .pmBack:hover{background:#ffffff20}
+.pmOwnerBadge{font-size:12px;font-weight:650;color:#d0dbe8;background:#ffffff0d;border:1px solid #ffffff1a;border-radius:20px;padding:7px 12px;white-space:nowrap;margin-left:auto}
+.pmWorkspace{display:grid;grid-template-columns: minmax(0,1fr);flex:1;min-width:0}
+.pmContent{min-width:0;padding:16px 14px calc(104px + env(safe-area-inset-bottom));display:grid;align-content:start;gap:14px;width:100%;max-width:1250px;margin-inline:auto}
+.pmToolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 1px}
+.pmToolbar h2{margin:0;font-size:clamp(23px,5vw,30px);letter-spacing:-.035em;line-height:1.14;font-weight:800}
+.pmToolbar p{margin:4px 0 0;font-size:12px;line-height:1.4;color:var(--muted)}
+.pmRefresh{background:#fff;border:1px solid #dce4ef;border-radius:12px;width:43px;height:43px;min-width:43px}
+.pmSidebar{position:fixed;z-index:90;inset:auto 0 0;display:block;background:rgba(255,255,255,.97);box-shadow:0 -4px 26px #142c4d17;border-top:1px solid #dce4ef;padding:7px 10px max(8px,env(safe-area-inset-bottom))}
+.pmSidebarCaption,.pmSidebarFoot{display:none}
+.pmTabs{background:none;border:0;border-radius:0;padding:0;gap:4px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100%;min-width:0}
+.pmTabs button{color:#66768b;padding:9px 3px;border-radius:12px;font-size:11px;line-height:1.2;min-height:51px;gap:5px}
+.pmTabs button svg{width:22px;height:22px}
+.pmTabs button.active{background:#e7eef9;color:#284f80;font-weight:750}
+.pmBlocked{display:grid;width:min(600px,100%);margin:0 auto;padding:24px 14px}
+.pmOrder,.pmPanel{box-shadow:0 4px 20px #1c2d4b08;border-color:#e1e6ef}
+.pmOrderMeta strong{color:#1b324c}
+.pmGross{color:#254e7c}
+.pmDialog{--surface:#fff;--text:#17233a;--muted:#64748b}
+@media(max-width:600px){.pmOwnerBadge{display:none}}
+@media(max-width:350px){.pmHeader{padding:12px 10px;gap:9px;min-height:70px}.pmHeader .pmIconBox{width:35px;height:35px}.pmBrand{gap:7px}.pmHeader h1{font-size:18px}.pmHeader .pmBack{padding:8px;font-size:11px;max-width:96px}.pmHeader p{font-size:10px}.pmContent{padding-inline:10px}.pmTabs button{font-size:10px}}
+@media(min-width:650px) and (max-width:899px){.pmTabs button{flex-direction:column;font-size:12px}.pmContent{max-width:740px}.pmHeader{padding-inline:25px}}
+@media(min-width:900px){
+  .pmHeader{padding:17px 30px}
+  .pmWorkspace{grid-template-columns:225px minmax(0,1fr);align-items:start}
+  .pmSidebar{position:sticky;inset:auto;top:0;min-height:calc(100dvh - 82px);height:calc(100dvh - 82px);padding:24px 14px;display:flex;flex-direction:column;gap:16px;border:0;border-right:1px solid #dce4ef;box-shadow:none;background:#fff}
+  .pmSidebarCaption{display:block;color:#8090a4;font-weight:750;font-size:10px;letter-spacing:.12em;text-transform:uppercase;padding:0 12px}
+  .pmSidebarFoot{display:flex;gap:9px;align-items:center;margin-top:auto;padding:16px 12px 4px;border-top:1px solid #e1e6ef;color:#64748b;font-size:11px;font-weight:550}
+  .pmSidebarFoot svg{width:17px;height:17px}
+  .pmTabs{display:flex;flex-direction:column;gap:5px}
+  .pmTabs button{flex-direction:row;justify-content:flex-start;gap:12px;font-size:14px;padding:12px;min-height:48px;line-height:1.2}
+  .pmTabs button svg{width:20px;height:20px}
+  .pmTabs button.active{box-shadow:inset 3px 0 0 #315b91}
+  .pmContent{padding:28px 30px 42px;gap:17px}
+  .pmToolbar h2{font-size:30px}
+  .pmToolbar p{font-size:13px}
+}

@@ -1,5 +1,5 @@
 import { useState, useMemo, useRef, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import { selectUser } from '@shared/features/auth/authSlice.js';
 import { useI18n } from '@shared/app/i18n/useI18n.js';
@@ -274,8 +274,17 @@ function HistoryEntry({entry,dashboard,t,language}) {
     </div>
   </article>;
 }
+const CRM_TABS=['orders','drivers','finance','history'];
 function OwnerDashboard({userId,t,language}) {
-  const [tab,setTab]=useState('orders'),[search,setSearch]=useState(''),[status,setStatus]=useState(''),[fromDate,setFromDate]=useState(''),[toDate,setToDate]=useState('');
+  const [params,setParams]=useSearchParams();
+  const tab=CRM_TABS.includes(params.get('tab'))?params.get('tab'):'orders';
+  function setTab(key) {
+    if(key===tab)return;
+    const next=new URLSearchParams(params);
+    if(key==='orders')next.delete('tab');else next.set('tab',key);
+    setParams(next);
+  }
+  const [search,setSearch]=useState(''),[status,setStatus]=useState(''),[fromDate,setFromDate]=useState(''),[toDate,setToDate]=useState('');
   const [expanded,setExpanded]=useState(null), [editOrder,setEditOrder]=useState(null), [actionOrder,setActionOrder]=useState(null);
   const dashboard=usePrimeManagerDashboardQuery(userId,{refetchOnMountOrArgChange:true, pollingInterval:30000, skipPollingIfUnfocused:true});
   const data=dashboard.currentData;
@@ -289,15 +298,20 @@ function OwnerDashboard({userId,t,language}) {
       ].some(v=>String(v||'').toLocaleLowerCase().includes(query)));
     });
   },[orders,search,status,fromDate,toDate]);
-  if(dashboard.isError) return <section className="pmPanel" role="alert">{dashboard.error?.status===403?t.denied:t.unavailable} <button type="button" className="pmSecondary" onClick={()=>dashboard.refetch()}>{t.retry}</button></section>;
-  if(!data) return <p className="pmPanel" role="status">{t.loading}</p>;
-  return <>
-    <div className="pmToolbar">
+  return <div className="pmWorkspace">
+    <aside className="pmSidebar">
+      <div className="pmSidebarCaption">{t.navTitle}</div>
       <nav className="pmTabs" aria-label={t.title}>
-        {['orders','drivers','finance','history'].map(k=><button type="button" key={k} aria-current={tab===k?'page':undefined} className={tab===k?'active':''} onClick={()=>setTab(k)}><Icon name={k}/><span>{t[k]}</span></button>)}
+        {CRM_TABS.map(k=><button type="button" key={k} aria-current={tab===k?'page':undefined} className={tab===k?'active':''} onClick={()=>setTab(k)}><Icon name={k}/><span>{t[k]}</span></button>)}
       </nav>
-      <button className="pmRefresh" type="button" onClick={()=>dashboard.refetch()} title={t.refresh} aria-label={t.refresh} disabled={dashboard.isFetching}><Icon name="refresh"/></button>
-    </div>
+      <div className="pmSidebarFoot"><Icon name="briefcase"/><span>{t.subtitle}</span></div>
+    </aside>
+    <div className="pmContent">
+      <div className="pmToolbar">
+        <div><h2>{t[tab]}</h2><p>{t[tab+'Desc']}</p></div>
+        <button className="pmRefresh" type="button" onClick={()=>dashboard.refetch()} title={t.refresh} aria-label={t.refresh} disabled={dashboard.isFetching}><Icon name="refresh"/></button>
+      </div>
+      {dashboard.isError ? <section className="pmPanel" role="alert">{dashboard.error?.status===403?t.denied:t.unavailable} <button type="button" className="pmSecondary" onClick={()=>dashboard.refetch()}>{t.retry}</button></section> : !data ? <p className="pmPanel" role="status">{t.loading}</p> : <>
     {data.hasMore&&<p className="pmDisclaimer" role="status">{t.more}</p>}
     {tab==='orders' && <>
       <div className="pmFilters">
@@ -315,16 +329,21 @@ function OwnerDashboard({userId,t,language}) {
     {tab==='history'&&<div className="pmList">{(data.history || []).map(h=><HistoryEntry key={h.id} entry={h} dashboard={data} t={t} language={language}/>)}{!data.history?.length&&<p className="pmPanel">{t.empty}</p>}</div>}
     {actionOrder&&<ActionDialog key={actionOrder.order.id+actionOrder.action} {...actionOrder} eligibleDrivers={data.eligibleDrivers} t={t} onClose={()=>setActionOrder(null)} onSaved={()=>{setActionOrder(null);dashboard.refetch();}}/>}
     {editOrder&&<EditDialog key={editOrder.id} order={editOrder} t={t} language={language} onClose={()=>setEditOrder(null)} onSaved={()=>{setEditOrder(null);dashboard.refetch();}}/>}
-  </>;
+      </>}
+    </div>
+  </div>;
 }
 export function PrimeManagerPage() {
   const user=useSelector(selectUser);
   const {language}=useI18n();const t=primeManagerCopy(language);
   const access=usePrimeManagerAccessQuery(user?.id,{skip:!user?.id,refetchOnMountOrArgChange:true});
   const allowed=!!user?.id&&!access.isFetching&&!access.isError&&access.currentData?.allowed===true;
-  return <section className="pmPage pageStack">
-    <Link className="pmBack" to="/settings"><Icon name="chevron"/>{t.back}</Link>
-    <header className="pmHeader"><span className="pmIconBox"><Icon name="briefcase"/></span><div><h1>{t.title}</h1><p>{t.subtitle}</p></div></header>
-    {allowed?<OwnerDashboard key={user.id} userId={user.id} t={t} language={language}/>:<p className="pmPanel" role="status">{access.isFetching?t.loading:access.isError?t.unavailable:t.denied}{access.isError&&<button type="button" className="pmSecondary" onClick={()=>access.refetch()}>{t.retry}</button>}</p>}
+  return <section className="pmPage">
+    <header className="pmHeader">
+      <div className="pmBrand"><span className="pmIconBox"><Icon name="briefcase"/></span><div><h1>Prime-Transfer</h1><p>{t.crmLabel}</p></div></div>
+      <span className="pmOwnerBadge">{t.subtitle}</span>
+      <Link className="pmBack" to="/settings"><Icon name="chevron"/><span>{t.exit}</span></Link>
+    </header>
+    {allowed?<OwnerDashboard key={user.id} userId={user.id} t={t} language={language}/>:<div className="pmBlocked"><p className="pmPanel" role="status">{access.isFetching?t.loading:access.isError?t.unavailable:t.denied}{access.isError&&<button type="button" className="pmSecondary" onClick={()=>access.refetch()}>{t.retry}</button>}</p></div>}
   </section>;
 }
