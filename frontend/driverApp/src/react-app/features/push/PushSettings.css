@@ -1,0 +1,6 @@
+.pushSettings-actions{display:grid;gap:10px;}
+.pushSettings-actions p,.pushSettings p{margin:0;line-height:1.55}
+.pushSettings button{padding:12px 16px;border-radius:12px;min-height:44px;font:inherit;font-weight:600;cursor:pointer}
+.pushSettings-primary{color:#fff;background:#0f5fd7;border:1px solid #0f5fd7}
+.pushSettings-secondary{color:inherit;background:transparent;border:1px solid currentColor}
+.pushSettings button:disabled{opacity:.55;cursor:default}

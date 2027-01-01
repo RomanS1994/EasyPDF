@@ -55,6 +55,11 @@ export function ProfileDanger({ showHeader = true, bare = false }) {
       // Помилку виходу не показуємо.
     }
 
+    try {
+      const registration = await navigator.serviceWorker?.getRegistration('/');
+      const subscription = await registration?.pushManager.getSubscription();
+      await subscription?.unsubscribe();
+    } catch { /* Server session revocation also removes the device. */ }
     clearStoredSession();
     clearContractDraft();
     clearGenerationSession();
