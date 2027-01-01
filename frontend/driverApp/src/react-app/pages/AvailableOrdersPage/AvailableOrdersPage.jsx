@@ -234,21 +234,27 @@ export function AvailableOrdersPage() {
   const offers = data?.offers || [];
   const currentOffer=confirmation&&offers.find(o=>o.id===confirmation.offer.id&&o.orderId===confirmation.offer.orderId);
   const available=Boolean(currentOffer&&!isError);
+  const selectedOrder=(currentOffer||confirmation?.offer)?.order;
+  const assignmentRequired=selectedOrder?.confirmationMode==='on-acceptance'||selectedOrder?.metadata?.primeTransfer?.confirmationMode==='on-acceptance';
+  const carNames={'standart':'Standard',standard:'Standard',comfort:'Comfort',minivan:'Minivan',premium:'Premium','premium-minivan':'Premium Minivan'};
+  const assignedCars=selectedOrder?.vehicleTypes||selectedOrder?.metadata?.primeTransfer?.cars||[];
+  const defaultVehicle=assignedCars.map(car=>(carNames[car.type]||car.type)+(car.count>1?' ×'+car.count:'')).join(', ');
+  const assignmentDefaults={name:user?.profile?.driver?.name||user?.name||'',phone:user?.phone||'',vehicle:defaultVehicle,plate:user?.profile?.driver?.spz||''};
   function requestConfirmation(action,offer){
     if(confirmation||confirmLock.current||isAccepting||isSkipping)return;
     setConfirmation({action,offer});
   }
   function closeConfirmation(){if(!confirmLock.current)setConfirmation(null);}
-  async function confirmAction(){
+  async function confirmAction(assignment){
     if(!confirmation||!available||confirmLock.current)return;
     confirmLock.current=true;setConfirming(true);
     try{
-      if(confirmation.action==='accept')await acceptAvailableOrder(currentOffer);
+      if(confirmation.action==='accept')await acceptAvailableOrder(currentOffer,assignment);
       else await skipAvailableOrder(currentOffer);
     }finally{setConfirmation(null);setConfirming(false);confirmLock.current=false;}
   }
 
-  async function acceptAvailableOrder(offer) {
+  async function acceptAvailableOrder(offer,assignment) {
     setMessage('');
     setError('');
     setActionState({ offerId: offer.id, action: 'accept' });
@@ -257,6 +263,7 @@ export function AvailableOrdersPage() {
       await acceptOffer({
         orderId: offer.orderId,
         offerId: offer.id,
+        assignment,
       }).unwrap();
       setMessage(t('availableOrders.accepted'));
     } catch (acceptError) {
@@ -325,7 +332,7 @@ export function AvailableOrdersPage() {
           ))}
         </div>
       ) : null}
-      {confirmation?<AvailableOrderConfirmation key={confirmation.offer.id+confirmation.action} action={confirmation.action} summary={getOfferOrderSummary(currentOffer||confirmation.offer,t)} available={available} busy={confirming||isAccepting||isSkipping} language={language} t={t} onCancel={closeConfirmation} onConfirm={confirmAction}/>:null}
+      {confirmation?<AvailableOrderConfirmation key={confirmation.offer.id+confirmation.action} action={confirmation.action} summary={getOfferOrderSummary(currentOffer||confirmation.offer,t)} available={available} busy={confirming||isAccepting||isSkipping} language={language} t={t} assignmentRequired={assignmentRequired} assignmentDefaults={assignmentDefaults} onCancel={closeConfirmation} onConfirm={confirmAction}/>:null}
     </section>
   );
 }

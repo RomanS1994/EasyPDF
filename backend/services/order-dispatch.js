@@ -13,6 +13,7 @@ import {
 import { normalizeUserProfile } from './profiles.js';
 import { requireTeamFeatureAccess } from './team-access.js';
 import { PRIME_MARKETPLACE, PRIME_PRIORITY_MS, marketplaceVisible, marketplaceQuery, publicMarketplaceOrder } from './prime-marketplace.js';
+import {requiresAssignmentConfirmation,driverConfirmationSnapshot,enqueueAssignmentConfirmation} from './assignment-confirmation.js';
 import { normalizeText, nowIso } from '../validation/common.js';
 
 export const ORDER_OFFER_STATUS = {
@@ -607,7 +608,7 @@ export async function listAvailableOrderOffers(client, user, {now=new Date()}={}
   );
 }
 
-export async function acceptOrderOffer(client, { actor, orderId, offerId, now }) {
+export async function acceptOrderOffer(client, { actor, orderId, offerId, now, assignment }) {
   await closeExpiredOrderOffers(client);
 
   const acceptedAt = now || new Date(nowIso());
@@ -640,6 +641,9 @@ export async function acceptOrderOffer(client, { actor, orderId, offerId, now })
     throw new Error('Order offer is not available to this driver');
   }
 
+  // Validate contact details before attempting an exclusive claim. Only
+  // newly marked Prime bookings use the deferred email workflow.
+  const snapshot=market&&requiresAssignmentConfirmation(offer.order)?driverConfirmationSnapshot(assignment,actor):null;
   const claimed = await client.orderOffer.updateMany({
     where: {
       id: offer.id,
@@ -699,6 +703,7 @@ export async function acceptOrderOffer(client, { actor, orderId, offerId, now })
     include: ORDER_WITH_OWNER_INCLUDE,
   });
 
+  if(snapshot)await enqueueAssignmentConfirmation(client,updatedOrder,offer.id,actor.id,snapshot);
   await createAuditLog(client, {
     action: 'order.offer.accepted',
     actorUserId: actor.id,

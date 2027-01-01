@@ -43,6 +43,8 @@ const STATUS_BY_MESSAGE = new Map([
   ['Phone number must include country code', 400],
   ['Invalid phone number', 400],
   ['Driver phone is required', 403],
+  ['Driver confirmation details are required', 400],
+  ['Confirmation email is invalid', 422],
   ['Phone number is already used', 409],
   ['Plan name is required', 400],
   ['Subscription end date must be after start date', 400],

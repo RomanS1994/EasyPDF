@@ -94,9 +94,10 @@ export const ordersApi = baseApi.injectEndpoints({
       ],
     }),
     acceptOrderOffer: builder.mutation({
-      query: ({ orderId, offerId }) => ({
+      query: ({ orderId, offerId, assignment }) => ({
         url: `/orders/${orderId}/offers/${offerId}/accept`,
         method: 'POST',
+        ...(assignment?{body:{assignment}}:{}),
       }),
       invalidatesTags: (_result, _error, { orderId, offerId }) => [
         { type: 'Orders', id: 'LIST' },

@@ -82,7 +82,7 @@ export function publicMarketplaceOrder(order) {
   const distanceMeters=publicMetric(trip.distanceMeters,20_000_000),durationSeconds=publicMetric(trip.durationSeconds,604_800);
   const flightNumber=publicFlightNumber(contract.flightNumber||order.flightNumber||trip.flightNumber);
   const safeTrip={from:locationArea(trip.from),to:locationArea(trip.to),time:trip.time||order.trip?.time||'',...(childSeats?{childSeats}:{}),luggageUnits:quantity(trip.luggageUnits||contract.luggageUnits),...(distanceMeters?{distanceMeters}:{}),...(durationSeconds?{durationSeconds}:{}),...(trip.routeMetricsEstimate===true&&(distanceMeters||durationSeconds)?{routeMetricsEstimate:true}:{})};
-  return {id:order.id,orderNumber:order.orderNumber,status:order.status,source:'prime-transfer',
+  return {id:order.id,orderNumber:order.orderNumber,status:order.status,source:'prime-transfer',...(order.metadata?.primeTransfer?.confirmationMode==='on-acceptance'?{confirmationMode:'on-acceptance'}:{}),
     customer:{name:'Prime-Transfer'},trip:safeTrip,totalPrice:order.totalPrice||contract.totalPrice||'',
     contractData:{trip:safeTrip,passengers:quantity(contract.passengers),totalPrice:order.totalPrice||contract.totalPrice||'',...(flightNumber?{flightNumber}:{})},
     vehicleTypes:Array.isArray(order.metadata?.primeTransfer?.cars)?order.metadata.primeTransfer.cars.map(car=>({type:String(car.type||'').slice(0,80),count:quantity(car.count)})):[]};
