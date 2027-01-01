@@ -1,6 +1,7 @@
 import {sendJson,readJsonBody} from '../lib/http.js';
 import {authorizedImport,normalizePrimeBooking,importPrimeBooking} from '../services/prime-transfer-import.js';
 import {prisma} from '../db/prisma.js';
+import {enqueuePrimePush,runPushQueue} from '../services/push.js';
 
 export function isPrimeTransferImport(request) {
   return request.method === 'POST' && request.url === '/api/integrations/prime-transfer/orders';
@@ -20,9 +21,13 @@ export async function handlePrimeTransferImport(request,response) {
     const result = await prisma.$transaction(async tx => {
       const owner = await tx.user.findUnique({where:{id:ownerId}});
       if (!owner || owner.deletedAt) throw new Error('Owner unavailable');
-      return importPrimeBooking(tx,booking,owner);
+      const imported=await importPrimeBooking(tx,booking,owner);
+      if(!imported.duplicate) await enqueuePrimePush(tx,owner.id,booking.id);
+      return imported;
     });
-    return sendJson(response,result.duplicate?200:201,result);
+    sendJson(response,result.duplicate?200:201,result);
+    void runPushQueue(prisma);
+    return;
   } catch {
     return sendJson(response,503,{error:'Import unavailable'});
   }

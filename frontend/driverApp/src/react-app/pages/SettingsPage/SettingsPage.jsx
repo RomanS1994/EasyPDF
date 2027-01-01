@@ -12,6 +12,7 @@ import { SettingsProvidersLink } from "./components/SettingsProvidersLink/Settin
 import { SettingsTaxInfoLink } from "./components/SettingsTaxInfoLink/SettingsTaxInfoLink.jsx";
 import { SettingsTeamLink } from "./components/SettingsTeamLink/SettingsTeamLink.jsx";
 import { useI18n } from "@shared/app/i18n/useI18n.js";
+import { PushSettings } from "../../features/push/PushSettings.jsx";
 import "./SettingsPage.css";
 
 export function SettingsPage() {
@@ -32,6 +33,7 @@ export function SettingsPage() {
       <SettingsProvidersLink />
       <SettingsTaxInfoLink />
       <SettingsPlanUpgradeLink />
+      <PushSettings />
 
       <section className="screenCard settingsPage-card">
         <div className="compactHeader">

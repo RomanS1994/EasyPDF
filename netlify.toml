@@ -32,3 +32,8 @@ force = true
 from = "/*"
 to = "/index.html"
 status = 200
+
+[[headers]]
+for = "/doctra-push-sw.js"
+  [headers.values]
+  Cache-Control = "no-cache, no-store, must-revalidate"
