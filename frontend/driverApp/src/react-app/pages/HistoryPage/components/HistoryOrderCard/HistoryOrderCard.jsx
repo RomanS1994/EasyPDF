@@ -562,7 +562,8 @@ function HistoryOrderCard({ order, onOpen, referenceDate }) {
   });
   const status = getHistoryBucket(order);
   const completedByTime = !primeCanceled && isOrderCompletedByTime(order, referenceDate);
-  const statusLabel = primeCanceled ? primeManagerCopy(language).canceled : getOrderStatusLabel(status, completedByTime, t);
+  const awaitingText={uk:'Очікує завершення',cs:'Čeká na dokončení',en:'Awaiting completion'};
+  const statusLabel = primeCanceled ? primeManagerCopy(language).canceled : status.awaitingCompletion ? awaitingText[language] || awaitingText.uk : getOrderStatusLabel(status, completedByTime, t);
   const customerName = getCustomerName(order);
   const totalPrice = getTotalPrice(order);
   const orderTripTime = getOrderTripTime(order);

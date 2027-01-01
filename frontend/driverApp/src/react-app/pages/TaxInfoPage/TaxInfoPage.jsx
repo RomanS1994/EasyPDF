@@ -4,7 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 import { BackButton } from '@shared/app/components/BackButton/BackButton.jsx';
 import { RequestLoadingState } from '@shared/app/components/RequestLoader/RequestLoader.jsx';
 import { useI18n } from '@shared/app/i18n/useI18n.js';
-import { useGetOrdersQuery } from '../../features/orders/ordersApi.js';
+import { useDriverOrdersQuery } from '../../features/orders/ordersApi.js';
 import { TaxInfoDayOrdersModal } from './components/TaxInfoDayOrdersModal/TaxInfoDayOrdersModal.jsx';
 import { TaxInfoIncomeCalendar } from './components/TaxInfoIncomeCalendar/TaxInfoIncomeCalendar.jsx';
 import { TaxInfoMetricCards } from './components/TaxInfoMetricCards/TaxInfoMetricCards.jsx';
@@ -19,6 +19,7 @@ import {
   getTaxDayOrders,
   parseMonthKey,
 } from './taxInfoData.js';
+import { PrimeOperationalLedger } from '../shared/PrimeOperationalLedger.jsx';
 import './TaxInfoPage.css';
 
 function getCurrentMonth() {
@@ -36,7 +37,7 @@ export function TaxInfoPage() {
   const [selectedDay, setSelectedDay] = useState(() => new Date().getDate());
   const [openedDay, setOpenedDay] = useState(null);
   const monthQuery = useMemo(() => getMonthOrderQuery(visibleMonth), [visibleMonth]);
-  const { data, isError, isFetching, isLoading } = useGetOrdersQuery(monthQuery);
+  const { data, isError, isFetching, isLoading } = useDriverOrdersQuery(monthQuery);
   const orders = Array.isArray(data?.orders) ? data.orders : [];
   const monthData = useMemo(() => buildTaxMonthData(orders, visibleMonth), [orders, visibleMonth]);
   const monthStats = useMemo(() => buildTaxMetricCards(monthData), [monthData]);
@@ -110,6 +111,7 @@ export function TaxInfoPage() {
           <TaxInfoReportActions monthKey={monthKey} />
         </aside>
       </div>
+      <PrimeOperationalLedger summary={monthData.primeOperations} />
       <TaxInfoDayOrdersModal
         date={visibleMonth}
         day={openedDay}

@@ -1,3 +1,4 @@
+import { PrimeOperationalLedger } from '../shared/PrimeOperationalLedger.jsx';
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
@@ -5,7 +6,7 @@ import { BackButton } from '@shared/app/components/BackButton/BackButton.jsx';
 import { RequestLoadingState } from '@shared/app/components/RequestLoader/RequestLoader.jsx';
 import { SvgIcon } from '@shared/app/components/SvgIcon/SvgIcon.jsx';
 import { useI18n } from '@shared/app/i18n/useI18n.js';
-import { useGetOrdersQuery } from '../../features/orders/ordersApi.js';
+import { useDriverOrdersQuery } from '../../features/orders/ordersApi.js';
 import { downloadFile } from '../../features/contract/utils/downloadFile.js';
 import { getTaxInfoMonthLabel } from '../TaxInfoPage/components/TaxInfoMonthSelector/TaxInfoMonthSelector.jsx';
 import {
@@ -82,7 +83,7 @@ export function TaxInfoFilePage({ reportType = 'pdf' }) {
     [searchParams],
   );
   const monthQuery = useMemo(() => getMonthOrderQuery(reportMonth), [reportMonth]);
-  const { data, isError, isFetching, isLoading } = useGetOrdersQuery(monthQuery);
+  const { data, isError, isFetching, isLoading } = useDriverOrdersQuery(monthQuery);
   const orders = Array.isArray(data?.orders) ? data.orders : [];
   const monthData = useMemo(() => buildTaxMonthData(orders, reportMonth), [orders, reportMonth]);
   const monthKey = getMonthKey(reportMonth);
@@ -198,6 +199,8 @@ export function TaxInfoFilePage({ reportType = 'pdf' }) {
           <strong>{monthData.activeDays}</strong>
         </div>
       </section>
+
+      <PrimeOperationalLedger summary={monthData.primeOperations} />
 
       <section className="taxInfoFileDetails">
         <h2>{t('settings.taxInfo.fileScreens.detailsTitle')}</h2>

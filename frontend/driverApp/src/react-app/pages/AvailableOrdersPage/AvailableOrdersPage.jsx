@@ -213,15 +213,15 @@ export function AvailableOrdersPage() {
   useEffect(()=>{if(seen.userId===userId)storeSeenOffers(userId,seen.ids);},[userId,seen]);
   const [now,setNow]=useState(()=>new Date());
   useEffect(()=>{const update=()=>setNow(previous=>getDateKey(previous)===getDateKey(new Date())?previous:new Date());const timer=setInterval(update,60000);document.addEventListener('visibilitychange',update);return()=>{clearInterval(timer);document.removeEventListener('visibilitychange',update);};},[]);
-  const { data, isError, isLoading, refetch } = useGetAvailableOrdersQuery(undefined,{refetchOnMountOrArgChange:true});
+  const { currentData: data, isError, isLoading, refetch } = useGetAvailableOrdersQuery(userId,{skip:!userId,refetchOnMountOrArgChange:true});
   useEffect(()=>{
-    const refresh=()=>{if(document.visibilityState==='visible')void refetch();};
+    const refresh=()=>{if(userId&&document.visibilityState==='visible')void refetch();};
     const message=event=>{if(event.data?.type==='doctra:available-orders')refresh();};
     const timer=setInterval(refresh,10000);
     document.addEventListener('visibilitychange',refresh);
     navigator.serviceWorker?.addEventListener('message',message);
     return()=>{clearInterval(timer);document.removeEventListener('visibilitychange',refresh);navigator.serviceWorker?.removeEventListener('message',message);};
-  },[refetch]);
+  },[refetch,userId]);
   const [acceptOffer, { isLoading: isAccepting }] = useAcceptOrderOfferMutation();
   const [skipOffer, { isLoading: isSkipping }] = useSkipOrderOfferMutation();
   const [actionState, setActionState] = useState({ offerId: '', action: '' });
@@ -231,10 +231,11 @@ export function AvailableOrdersPage() {
   const confirmLock=useRef(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  useEffect(()=>{setExpandedOfferId('');setConfirmation(null);setConfirming(false);confirmLock.current=false;setActionState({offerId:'',action:''});setMessage('');setError('');},[userId]);
   const offers = data?.offers || [];
-  const currentOffer=confirmation&&offers.find(o=>o.id===confirmation.offer.id&&o.orderId===confirmation.offer.orderId);
+  const currentOffer=confirmation?.userId===userId&&offers.find(o=>o.id===confirmation.offer.id&&o.orderId===confirmation.offer.orderId);
   const available=Boolean(currentOffer&&!isError);
-  const selectedOrder=(currentOffer||confirmation?.offer)?.order;
+  const selectedOrder=(currentOffer||(confirmation?.userId===userId?confirmation.offer:null))?.order;
   const assignmentRequired=selectedOrder?.confirmationMode==='on-acceptance'||selectedOrder?.metadata?.primeTransfer?.confirmationMode==='on-acceptance';
   const carNames={'standart':'Standard',standard:'Standard',comfort:'Comfort',minivan:'Minivan',premium:'Premium','premium-minivan':'Premium Minivan'};
   const assignedCars=selectedOrder?.vehicleTypes||selectedOrder?.metadata?.primeTransfer?.cars||[];
@@ -242,7 +243,7 @@ export function AvailableOrdersPage() {
   const assignmentDefaults={name:user?.profile?.driver?.name||user?.name||'',phone:user?.phone||'',vehicle:defaultVehicle,plate:user?.profile?.driver?.spz||''};
   function requestConfirmation(action,offer){
     if(confirmation||confirmLock.current||isAccepting||isSkipping)return;
-    setConfirmation({action,offer});
+    setConfirmation({action,offer,userId});
   }
   function closeConfirmation(){if(!confirmLock.current)setConfirmation(null);}
   async function confirmAction(assignment){
@@ -332,7 +333,7 @@ export function AvailableOrdersPage() {
           ))}
         </div>
       ) : null}
-      {confirmation?<AvailableOrderConfirmation key={confirmation.offer.id+confirmation.action} action={confirmation.action} summary={getOfferOrderSummary(currentOffer||confirmation.offer,t)} available={available} busy={confirming||isAccepting||isSkipping} language={language} t={t} assignmentRequired={assignmentRequired} assignmentDefaults={assignmentDefaults} onCancel={closeConfirmation} onConfirm={confirmAction}/>:null}
+      {confirmation?.userId===userId?<AvailableOrderConfirmation key={confirmation.offer.id+confirmation.action} action={confirmation.action} summary={getOfferOrderSummary(currentOffer||confirmation.offer,t)} available={available} busy={confirming||isAccepting||isSkipping} language={language} t={t} assignmentRequired={assignmentRequired} assignmentDefaults={assignmentDefaults} onCancel={closeConfirmation} onConfirm={confirmAction}/>:null}
     </section>
   );
 }

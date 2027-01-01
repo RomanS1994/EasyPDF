@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { useDispatch } from 'react-redux';
+import { useDispatch, useStore } from 'react-redux';
 
 import { useRefreshSessionMutation } from './authApi.js';
 import {
@@ -18,7 +18,7 @@ import {
 import { getMessage } from '../../app/i18n/messages.js';
 import { readStoredLanguage } from '../../app/i18n/languageStorage.js';
 
-let sessionBootstrapPromise = null;
+const sessionBootstrapPromises = new Map();
 
 // Відновлює сесію з локального сховища без запиту до бекенда.
 function restoreStoredSession(dispatch) {
@@ -84,12 +84,15 @@ function handleExpiredStoredSession(dispatch) {
 
 export function useAuthSession() {
   const dispatch = useDispatch();
+  const store = useStore();
   const [refreshSession] = useRefreshSessionMutation();
 
   useEffect(() => {
     let isActive = true;
 
     const restoredFromStorage = restoreStoredSession(dispatch);
+    const getKey = () => `${store.getState()?.auth?.user?.id || ''}:${store.getState()?.auth?.sessionEpoch || 0}`;
+    const bootstrapKey = getKey();
 
     if (restoredFromStorage && !shouldRefreshStoredSession()) {
       dispatch(setSessionInitialized());
@@ -98,17 +101,16 @@ export function useAuthSession() {
       };
     }
 
-    if (!sessionBootstrapPromise) {
-      sessionBootstrapPromise = refreshSession()
+    if (!sessionBootstrapPromises.has(bootstrapKey)) {
+      const promise = refreshSession()
         .unwrap()
-        .finally(() => {
-          sessionBootstrapPromise = null;
-        });
+        .finally(() => { if (sessionBootstrapPromises.get(bootstrapKey) === promise) sessionBootstrapPromises.delete(bootstrapKey); });
+      sessionBootstrapPromises.set(bootstrapKey,promise);
     }
 
-    sessionBootstrapPromise
+    sessionBootstrapPromises.get(bootstrapKey)
       .then(response => {
-        if (!isActive) {
+        if (!isActive || getKey() !== bootstrapKey) {
           return;
         }
 
@@ -116,7 +118,7 @@ export function useAuthSession() {
         dispatch(setSessionInitialized());
       })
       .catch(error => {
-        if (!isActive) {
+        if (!isActive || getKey() !== bootstrapKey) {
           return;
         }
 
@@ -135,5 +137,5 @@ export function useAuthSession() {
     return () => {
       isActive = false;
     };
-  }, [dispatch, refreshSession]);
+  }, [dispatch, refreshSession,store]);
 }

@@ -27,7 +27,7 @@ function resolveBaseUrl() {
 }
 
 let refreshWarningShownSinceSuccess = false;
-let refreshRequestPromise = null;
+const refreshRequests = new Map();
 
 // Дає коротку паузу перед повторною спробою refresh-запиту.
 function sleep(ms) {
@@ -61,14 +61,14 @@ function shouldSurfaceOfflineForRequest(api) {
 }
 
 // Виконує refresh у режимі single-flight, щоб паралельні 401 не ротили сесію одночасно.
-function getSharedRefreshRequest(runRefreshFlow) {
-  if (!refreshRequestPromise) {
-    refreshRequestPromise = runRefreshFlow().finally(() => {
-      refreshRequestPromise = null;
+function getSharedRefreshRequest(key, runRefreshFlow) {
+  if (!refreshRequests.has(key)) {
+    const promise = runRefreshFlow().finally(() => {
+      if (refreshRequests.get(key) === promise) refreshRequests.delete(key);
     });
+    refreshRequests.set(key, promise);
   }
-
-  return refreshRequestPromise;
+  return refreshRequests.get(key);
 }
 
 // Оновлює локальну сесію після вдалого refresh.
@@ -76,7 +76,7 @@ function applySuccessfulRefresh(api, refreshResult) {
   const nextToken = refreshResult?.data?.token || '';
   const nextUser = refreshResult?.data?.user || null;
 
-  if (!nextToken || !nextUser) {
+  if (!nextToken || !nextUser || (api.getState()?.auth?.user?.id && nextUser.id !== api.getState().auth.user.id)) {
     return false;
   }
 
@@ -122,6 +122,13 @@ function warnAboutRefreshFailure(api, t, type) {
 export const baseApi = createApi({
   reducerPath: 'baseApi',
   baseQuery: async (args, api, extraOptions) => {
+    const startingSession = api.getState?.()?.auth;
+    const sessionKey = `${startingSession?.user?.id || ''}:${startingSession?.sessionEpoch || 0}`;
+    const identityChanged = () => {
+      const current = api.getState?.()?.auth;
+      return `${current?.user?.id || ''}:${current?.sessionEpoch || 0}` !== sessionKey;
+    };
+    const stale = () => ({ error: { status: 'CUSTOM_ERROR', error: 'Session changed' } });
     const baseQuery = fetchBaseQuery({
       baseUrl: resolveBaseUrl(),
       credentials: 'include',
@@ -171,8 +178,9 @@ export const baseApi = createApi({
         );
       }
 
-      return getSharedRefreshRequest(async () => {
+      return getSharedRefreshRequest(sessionKey, async () => {
         let refreshResult = await runRefreshRequest();
+        if (identityChanged()) return { ok: false, reason: 'stale' };
 
         if (applySuccessfulRefresh(api, refreshResult)) {
           return { ok: true, reason: '' };
@@ -186,7 +194,9 @@ export const baseApi = createApi({
 
         if (isNetworkRefreshError(refreshError)) {
           await sleep(350);
+          if (identityChanged()) return { ok: false, reason: 'stale' };
           refreshResult = await runRefreshRequest();
+          if (identityChanged()) return { ok: false, reason: 'stale' };
 
           if (applySuccessfulRefresh(api, refreshResult)) {
             return { ok: true, reason: '' };
@@ -211,6 +221,7 @@ export const baseApi = createApi({
     }
 
     let result = await baseQuery(args, api, extraOptions);
+    if (identityChanged()) return stale();
 
     if (!result.error) {
       resetRefreshWarningState();
@@ -218,9 +229,11 @@ export const baseApi = createApi({
 
     if (result.error?.status === 401 && !isAuthEndpoint(args)) {
       const refreshed = await refreshSession();
+      if (identityChanged()) return stale();
 
       if (refreshed?.ok) {
         result = await baseQuery(args, api, extraOptions);
+        if (identityChanged()) return stale();
 
         if (!result.error) {
           resetRefreshWarningState();
